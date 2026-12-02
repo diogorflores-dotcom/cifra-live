@@ -12,7 +12,9 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 [hidden]{display:none!important}
-.screen{display:flex;flex-direction:column;height:100dvh}
+.screen{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;overflow:hidden}
+.screen>*{flex-shrink:0}
+#sheet{flex:1 1 auto!important;min-height:0}
 .bar{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid #222733}
 .bar h1{font-size:20px;margin:0;flex:1}
 .ttl{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -32,7 +34,7 @@ input[type=search]{flex:1;min-width:0;background:var(--card);border:1px solid #2
 h2{font-size:14px;color:var(--mut);margin:22px 0 4px;text-transform:uppercase;letter-spacing:.06em}
 .tools{display:flex;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid #222733}
 .sp{flex:1}
-#sheet{flex:1;overflow:auto;position:relative;padding:12px 14px 70vh;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;-webkit-overflow-scrolling:touch}
+#sheet{flex:1;overflow:auto;position:relative;padding:12px 14px 45vh;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;-webkit-overflow-scrolling:touch}
 .ln{white-space:pre;min-height:1.4em}
 .ln.cl{color:var(--acc);font-weight:700}
 .ch{color:var(--acc);font-weight:700;border-radius:6px;cursor:pointer}
@@ -46,7 +48,7 @@ small{color:var(--mut)}
 #vnote{font-size:30px;color:var(--fg)}
 #vbar{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--bad),var(--mid) 30%,var(--ok) 42%,var(--ok) 58%,var(--mid) 70%,var(--bad));margin:6px 0}
 #vneedle{position:absolute;top:-4px;left:50%;width:4px;height:20px;border-radius:2px;background:#fff;transform:translateX(-50%);transition:left .08s}
-#ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px max(10px,env(safe-area-inset-bottom));border-top:1px solid #222733;background:#12151b}
+#ctl{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px max(10px,env(safe-area-inset-bottom));border-top:1px solid #222733;background:#12151b}
 .chip.on{background:var(--acc);color:#1b1200;font-weight:700}
 #speed{flex:1;min-width:90px}
 #warn{width:100%;margin:0;font-size:13px}
