@@ -335,7 +335,7 @@ body.live #vnote{font-size:26px}
     for (let t = 0; t < 12; t++) {
       const sc = new Set(maj.map((i) => (t + i) % 12));
       let s = 0;
-      parsed.forEach((c) => { chordTones(c).forEach((p) => { if (sc.has(p)) s++; }); });
+      parsed.forEach((c) => { chordTones(c).forEach((p) => { if (sc.has(p)) s += 3; }); });   // encaixe das notas pesa mais que o acorde final
       const first = parsed[0].root, last = parsed[parsed.length - 1].root, rel = (t + 9) % 12;
       if (last === t || last === rel) s += 2;
       if (first === t || first === rel) s += 1;
@@ -854,16 +854,14 @@ body.live #vnote{font-size:26px}
     hint.textContent = S.hintN >= 4 ? 'Estou ouvindo ' + best + '. O esperado agora é ' + curName + '.' : 'Verde: reconhecido · vermelho: não reconhecido';
   }
 
-  function currentTones() {
-    const pos = S.follow.pos;
-    if (pos < 0) return null;
-    const c = parseChord(S.chords[pos]);
-    return c ? chordTones(c) : null;
+  // Alvo da voz = notas do TOM da música (a melodia não segue as notas do acorde do violão).
+  function scalePcs() { return S.key.scale.map((p) => (p + S.tr + 120) % 12); }
+  function keyName() {
+    return transposeChord(S.key.label.replace(/m$/, ''), S.tr) + (/m$/.test(S.key.label) ? 'm' : '');
   }
 
   // Chamado a cada 100 ms com a frequência suavizada da voz (ou null se não há canto).
   function voiceFrame(f) {
-    const tones = currentTones();
     const now = performance.now();
     let n = null;
     if (f) {
@@ -886,16 +884,15 @@ body.live #vnote{font-size:26px}
       S.stab = { m: null, c: 0 };
     }
     if (S.trail.length > 60) S.trail.shift();
-    showVoice(f, n, tones);
-    drawTrail(tones);
+    showVoice(f, n);
+    drawTrail();
     showScore();
     updateCapture(now);
   }
 
-  function showVoice(f, n, tones) {
+  function showVoice(f, n) {
     const note = $('#vnote'), needle = $('#vneedle'), tag = $('#vtag'), tg = $('#vtarget');
-    const pos = S.follow.pos;
-    tg.textContent = tones ? 'Acorde ' + S.chords[pos] + ': ' + tones.map((p) => SHARP[p]).join(' · ') : '';
+    tg.textContent = 'Notas do tom ' + keyName() + ': ' + scalePcs().map((p) => SHARP[p]).join(' · ');
     if (!f) { note.textContent = '–'; needle.style.left = '50%'; tag.textContent = 'Cante…'; tag.className = 'muted'; return; }
     const c = Math.max(-50, Math.min(50, n.cents));
     needle.style.left = 50 + c + '%';
@@ -905,15 +902,14 @@ body.live #vnote{font-size:26px}
     if (a <= S.tol) { msg = 'Afinado'; cls = 'ok'; }
     else if (a <= 2 * S.tol) { msg = n.cents > 0 ? 'Quase · um pouco alto ↑' : 'Quase · um pouco baixo ↓'; cls = 'mid'; }
     else { msg = n.cents > 0 ? 'Alto ↑' : 'Baixo ↓'; cls = 'bad'; }
-    const inKey = S.key.scale.includes((n.pc - S.tr + 120) % 12);
-    const inChord = tones ? tones.includes(n.pc) : null;
+    const inKey = scalePcs().includes(n.pc);
     msg += ' (' + (n.cents > 0 ? '+' : '') + Math.round(n.cents) + '¢)';
-    msg += inChord ? ' · nota do acorde' : inKey ? ' · no tom' : ' · fora do tom';
+    msg += inKey ? ' · nota do tom' : ' · fora do tom';
     tag.textContent = msg; tag.className = cls;
   }
 
   // Trilha dos últimos ~6 s: linha da sua voz sobre as notas do acorde atual.
-  function drawTrail(tones) {
+  function drawTrail() {
     const cv = $('#vtrail');
     if (!cv || cv.offsetParent === null) return;
     const dpr = root.devicePixelRatio || 1;
@@ -925,17 +921,17 @@ body.live #vnote{font-size:26px}
     const centre = vals.length ? median(vals) : (S.range ? (S.range.lo + S.range.hi) / 2 : 60);
     const span = 9, lo = centre - span, hi = centre + span;
     const Y = (m) => H - ((m - lo) / (hi - lo)) * H;
-    // notas do acorde atual (faixas) e nomes na lateral
+    // notas do tom (faixas) e nomes na lateral; a tônica fica mais forte
     g.font = Math.round(10 * dpr) + 'px system-ui, sans-serif';
-    if (tones) {
-      for (let m = Math.ceil(lo); m <= hi; m++) {
-        if (!tones.includes(((m % 12) + 12) % 12)) continue;
-        const half = (S.tol / 100) * (H / (hi - lo));
-        g.fillStyle = 'rgba(255,159,28,.22)';
-        g.fillRect(0, Y(m) - half, W, Math.max(2, half * 2));
-        g.fillStyle = '#ff9f1c';
-        g.fillText(midiName(m), 3 * dpr, Y(m) - 2 * dpr);
-      }
+    const sc = scalePcs(), tonic = (S.key.tonic + S.tr + 120) % 12;
+    const half = (S.tol / 100) * (H / (hi - lo));
+    for (let m = Math.ceil(lo); m <= hi; m++) {
+      const pc = ((m % 12) + 12) % 12;
+      if (!sc.includes(pc)) continue;
+      g.fillStyle = pc === tonic ? 'rgba(120,170,255,.34)' : 'rgba(120,170,255,.16)';
+      g.fillRect(0, Y(m) - half, W, Math.max(2, half * 2));
+      g.fillStyle = '#9db8ff';
+      g.fillText(midiName(m), 3 * dpr, Y(m) - 2 * dpr);
     }
     // linha da voz
     const step = W / 59;
