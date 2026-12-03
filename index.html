@@ -46,6 +46,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:var(--t
 /* marca d'água do início: o mesmo logo, grande e quase invisível, atrás do conteúdo */
 .wm{position:absolute;z-index:0;right:-14%;bottom:-4%;width:min(105vw,560px);height:min(105vw,560px);opacity:.055;pointer-events:none}
 #home>.bar,#home>.pad{position:relative;z-index:1}
+.logo.sm{width:30px;height:30px;margin:0}
+#song>.wm{opacity:.04}
+#song>:not(.wm){position:relative;z-index:1}
 .ttl{flex:1;min-width:0;display:flex;flex-direction:column}
 .ttl b{font:700 var(--t4)/1.1 var(--f-display);letter-spacing:.03em;text-transform:uppercase}
 .ttl b,.ttl small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -194,8 +197,10 @@ body.letra #hud{max-height:40vh}
 </div>
 
 <div id="song" class="screen" hidden>
+  <svg class="wm" aria-hidden="true" focusable="false"><use href="#logo-mark"/></svg>
   <header class="bar">
     <button id="back" class="ib" aria-label="Voltar">←</button>
+    <svg class="logo sm" role="img" aria-label="Cifra Live"><use href="#logo-mark"/></svg>
     <div class="ttl"><b id="stitle"></b><small id="sartist"></small></div>
     <button id="golive" class="btn pri sm">Ao vivo</button>
   </header>
