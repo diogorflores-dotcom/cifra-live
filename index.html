@@ -9,6 +9,10 @@
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cifra Live">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Cifra Live</title>
 <style>
 @font-face{font-family:"Big Shoulders Display";font-weight:600;font-display:swap;src:url(fonts/big-shoulders-display-latin-600-normal.woff2) format("woff2")}
@@ -46,6 +50,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:var(--t
 /* marca d'água do início: o mesmo logo, grande e quase invisível, atrás do conteúdo */
 .wm{position:absolute;z-index:0;right:-14%;bottom:-4%;width:min(105vw,560px);height:min(105vw,560px);opacity:.055;pointer-events:none}
 #home>.bar,#home>.pad{position:relative;z-index:1}
+#home>.pad{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:max(24px,env(safe-area-inset-bottom))}
 .logo.sm{width:30px;height:30px;margin:0}
 #song>.wm{opacity:.04}
 #song>:not(.wm){position:relative;z-index:1}
