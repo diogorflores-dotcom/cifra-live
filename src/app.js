@@ -944,6 +944,15 @@
   /* ---- modo live ---- */
   function chip(id, on) { $(id).classList.toggle('on', !!on); }
 
+  // Tela cheia: esconde o cabeçalho da cifra (e usa a Fullscreen API onde o navegador tem; no iPhone só o modo do app)
+  function setFs(on) {
+    document.body.classList.toggle('fs', on); chip('#tFs', on);
+    const d = document, el = d.documentElement;
+    try {
+      if (on && !d.fullscreenElement && el.requestFullscreen) { S.fsApi = true; el.requestFullscreen({ navigationUI: 'hide' }).catch(() => { S.fsApi = false; }); }
+      else if (!on && d.fullscreenElement && d.exitFullscreen) d.exitFullscreen().catch(() => {});
+    } catch (e) { /* sem Fullscreen API */ }
+  }
   function startLive() {
     S.live = true;
     document.body.classList.add('live');
@@ -951,6 +960,7 @@
     lockScreen(); scrollLoop();
   }
   function stopLive() {
+    setFs(false);
     cancelCal(); stopLyrics(); chip('#tLyrics', false); setLetra(false);
     if (S.voice) scoreSummary();
     closeChord();
@@ -1746,6 +1756,8 @@
     $('#fm').onclick = () => { S.fs = Math.max(10, S.fs - 1); $('#sheet').style.fontSize = S.fs + 'px'; };
     $('#fp').onclick = () => { S.fs = Math.min(32, S.fs + 1); $('#sheet').style.fontSize = S.fs + 'px'; };
     $('#golive').onclick = startLive;
+    $('#tFs').onclick = () => setFs(!document.body.classList.contains('fs'));
+    document.addEventListener('fullscreenchange', () => { if (S.fsApi && !document.fullscreenElement) { S.fsApi = false; document.body.classList.remove('fs'); chip('#tFs', false); } });
     $('#exit').onclick = stopLive;
     $('#speed').oninput = (e) => (S.speed = +e.target.value);
     $('#tScroll').onclick = () => { S.scroll = !S.scroll; chip('#tScroll', S.scroll); $('#speed').hidden = !S.scroll; if (S.scroll) { y = $('#sheet').scrollTop; tPrev = performance.now(); } };
