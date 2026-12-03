@@ -1074,6 +1074,18 @@
     document.body.classList.add('live');
     $('#tools').hidden = true; $('#golive').hidden = true; $('#hud').hidden = false; $('#ctl').hidden = false;
     lockScreen(); scrollLoop();
+    if (S.chords.length) setChords(true);   // modo padrão: Acordes já ligado
+  }
+  async function setChords(on) {
+    if (on === S.listen) return;
+    if (on) {
+      if (!(await startAudio())) return;
+      if (!S.live) { maybeStopAudio(); return; }   // saiu enquanto o microfone era liberado
+      if (S.listen) return;
+      S.cs = { hit: 0, total: 0, recent: [], byPos: {} };
+    } else scoreSummary();
+    S.listen = on; chip('#tChords', on); updateWarn(); maybeStopAudio();
+    mixCheck();
   }
   function stopLive() {
     setFs(false);
@@ -1107,8 +1119,13 @@
     })(tPrev);
   }
 
-  async function startAudio() {
-    if (S.audio) return true;
+  let audioReq = null;
+  function startAudio() {
+    if (S.audio) return Promise.resolve(true);
+    if (!audioReq) audioReq = openAudio().finally(() => { audioReq = null; });
+    return audioReq;
+  }
+  async function openAudio() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
@@ -1882,12 +1899,7 @@
     $('#exit').onclick = stopLive;
     $('#speed').oninput = (e) => (S.speed = +e.target.value);
     $('#tScroll').onclick = () => { S.scroll = !S.scroll; chip('#tScroll', S.scroll); $('#speed').hidden = !S.scroll; if (S.scroll) { y = $('#sheet').scrollTop; tPrev = performance.now(); } };
-    $('#tChords').onclick = async () => {
-      if (!S.listen && !(await startAudio())) return;
-      if (S.listen) scoreSummary(); else S.cs = { hit: 0, total: 0, recent: [], byPos: {} };
-      S.listen = !S.listen; chip('#tChords', S.listen); updateWarn(); maybeStopAudio();
-      mixCheck();
-    };
+    $('#tChords').onclick = () => setChords(!S.listen);
     $('#tMix').onclick = async () => {
       const M = S.mix;
       if (M.on) {
