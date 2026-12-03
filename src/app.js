@@ -1,0 +1,1090 @@
+(function (root) {
+  'use strict';
+
+  /* ========================= lógica pura (testável em Node) ========================= */
+  const SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const ALIAS = { Db: 1, Eb: 3, Gb: 6, Ab: 8, Bb: 10, Cb: 11, Fb: 4, 'E#': 5, 'B#': 0 };
+
+  function noteIndex(n) {
+    if (!n) return -1;
+    n = n[0].toUpperCase() + n.slice(1);
+    if (n in ALIAS) return ALIAS[n];
+    return SHARP.indexOf(n);
+  }
+
+  function parseChord(s) {
+    const m = /^([A-G][#b]?)([^/]*?)(?:\/([A-G][#b]?))?$/.exec((s || '').trim());
+    if (!m) return null;
+    const root = noteIndex(m[1]);
+    if (root < 0) return null;
+    const ext = m[2] || '';
+    if (ext && !/^[A-Za-z0-9#b+\-º°()ø,]*$/.test(ext)) return null;
+    return {
+      root, ext,
+      bass: m[3] ? noteIndex(m[3]) : null,
+      flat: /b/.test(m[1]) || (!!m[3] && /b/.test(m[3])),
+    };
+  }
+
+  function chordTones(c) {
+    const e = c.ext;
+    const eNoAdd = e.replace(/add\d+/g, '');
+    let third = 4, fifth = 7;
+    const extra = [];
+    if (/^(m(?!aj)|min|-)/.test(e)) third = 3;
+    if (/dim|º|°/.test(e)) { third = 3; fifth = 6; }
+    if (/aug|\+/.test(e)) fifth = 8;
+    if (/sus2/.test(e)) third = 2; else if (/sus/.test(e)) third = 5;
+    if (/b5/.test(e)) fifth = 6; else if (/#5/.test(e)) fifth = 8;
+    if (/maj\d|M\d|\dM/.test(e)) extra.push(11);
+    else if (/dim7|º7|°7/.test(e)) extra.push(9);
+    else if (/7|9|11|13/.test(eNoAdd) && !/dim|º|°/.test(e)) extra.push(10);
+    if (/6/.test(e)) extra.push(9);
+    if (/9|add2/.test(e)) extra.push(2);
+    if (/add4|11/.test(e)) extra.push(5);
+    if (/^5$/.test(e)) return [c.root, (c.root + 7) % 12];   // power chord
+    const set = new Set([0, third, fifth, ...extra].map((i) => (c.root + i) % 12));
+    return [...set];
+  }
+
+  function transposeChord(str, n) {
+    const c = parseChord(str);
+    if (!c) return str;
+    const names = c.flat ? FLAT : SHARP;
+    const r = names[(((c.root + n) % 12) + 12) % 12];
+    const b = c.bass == null ? '' : '/' + names[(((c.bass + n) % 12) + 12) % 12];
+    return r + c.ext + b;
+  }
+
+  function freqToNote(f) {
+    const midi = 69 + 12 * Math.log2(f / 440);
+    const n = Math.round(midi);
+    const pc = ((n % 12) + 12) % 12;
+    return { midi: n, pc, name: SHARP[pc], octave: Math.floor(n / 12) - 1, cents: (midi - n) * 100 };
+  }
+
+  // YIN simplificado: devolve { freq, clarity } ou null.
+  function detectPitch(buf, sr, minF, maxF, threshold) {
+    minF = minF || 70; maxF = maxF || 1000; threshold = threshold || 0.15;
+    let rms = 0;
+    for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+    rms = Math.sqrt(rms / buf.length);
+    if (rms < 0.01) return null;
+    const maxTau = Math.min(Math.floor(sr / minF), Math.floor(buf.length / 2) - 1);
+    const minTau = Math.max(2, Math.floor(sr / maxF));
+    const d = new Float32Array(maxTau + 2);
+    for (let tau = 1; tau <= maxTau + 1; tau++) {
+      let sum = 0;
+      for (let i = 0; i < maxTau; i++) { const x = buf[i] - buf[i + tau]; sum += x * x; }
+      d[tau] = sum;
+    }
+    const cm = new Float32Array(maxTau + 2);
+    cm[0] = 1;
+    let run = 0;
+    for (let tau = 1; tau <= maxTau + 1; tau++) { run += d[tau]; cm[tau] = run ? (d[tau] * tau) / run : 1; }
+    let tau = minTau;
+    while (tau < maxTau) {
+      if (cm[tau] < threshold) { while (tau + 1 < maxTau && cm[tau + 1] < cm[tau]) tau++; break; }
+      tau++;
+    }
+    if (tau >= maxTau) return null;
+    const a = cm[tau - 1], b = cm[tau], c = cm[tau + 1];
+    const den = a - 2 * b + c;
+    const shift = den ? (0.5 * (a - c)) / den : 0;
+    return { freq: sr / (tau + shift), clarity: 1 - b };
+  }
+
+  // Espectro (dB, de AnalyserNode) -> vetor de 12 classes de altura, norma L2 = 1.
+  function chromaFromSpectrum(db, sr, fftSize, fmin, fmax) {
+    fmin = fmin || 80; fmax = fmax || 1500;
+    const binHz = sr / fftSize;
+    const k0 = Math.max(1, Math.ceil(fmin / binHz));
+    const k1 = Math.min(db.length - 1, Math.floor(fmax / binHz));
+    let peak = -Infinity;
+    for (let k = k0; k <= k1; k++) if (db[k] > peak) peak = db[k];
+    const ch = new Float32Array(12);
+    if (!isFinite(peak)) return { chroma: ch, peakDb: -Infinity };
+    for (let k = k0; k <= k1; k++) {
+      const d = db[k];
+      if (d < peak - 35) continue;
+      const midi = 69 + 12 * Math.log2((k * binHz) / 440);
+      const r = Math.round(midi);
+      if (Math.abs(midi - r) > 0.38) continue;
+      ch[((r % 12) + 12) % 12] += Math.sqrt(Math.pow(10, d / 20));
+    }
+    let n = 0;
+    for (let i = 0; i < 12; i++) n += ch[i] * ch[i];
+    n = Math.sqrt(n);
+    if (n > 0) for (let i = 0; i < 12; i++) ch[i] /= n;
+    return { chroma: ch, peakDb: peak };
+  }
+
+  const tplCache = {};
+  function chordTemplate(str) {
+    if (str in tplCache) return tplCache[str];
+    const c = parseChord(str);
+    let t = null;
+    if (c) {
+      const tones = chordTones(c);
+      const v = new Float32Array(12);
+      // cada nota soa com harmônicos: 2º/4º = mesma nota, 3º/6º = quinta, 5º = terça maior
+      const HARM = [0, 0, 7, 0, 4, 7];
+      const add = (p, w) => HARM.forEach((semi, h) => { v[(p + semi) % 12] += w / (h + 1); });
+      tones.forEach((p) => add(p, 1));
+      add(c.root, 0.6);
+      if (c.bass != null) add(c.bass, 0.6);
+      let n = 0;
+      for (let i = 0; i < 12; i++) n += v[i] * v[i];
+      n = Math.sqrt(n);
+      for (let i = 0; i < 12; i++) v[i] /= n;
+      // notas essenciais (fundamental, terça/sus, quinta): se faltarem no som, penaliza
+      t = { v, core: tones.slice(0, 3) };
+    }
+    tplCache[str] = t;
+    return t;
+  }
+
+  function chordScore(chroma, str) {
+    const t = chordTemplate(str);
+    if (!t) return 0;
+    let s = 0;
+    for (let i = 0; i < 12; i++) s += chroma[i] * t.v[i];
+    t.core.forEach((p) => { if (chroma[p] < 0.2) s -= 0.12; });
+    return s;
+  }
+
+  // Próximo acorde DIFERENTE do atual (ignora os que não sei montar, como se já tivessem passado).
+  function nextDistinct(chords, pos, from) {
+    const ref = chords[pos];
+    for (let i = (from == null ? pos : from) + 1; i < chords.length; i++) {
+      if (chords[i] !== ref && chordTemplate(chords[i])) return i;
+    }
+    return -1;
+  }
+
+  // Decide se o violão avançou. Segue a ORDEM da cifra:
+  //  - normal: só o próximo acorde diferente pode virar o atual;
+  //  - pulo (raro): o seguinte a ele só vale se o som for muito claro, durar ~1,5 s e nem o acorde atual
+  //    nem o próximo estiverem soando (ou seja, as intermediárias realmente ficaram para trás);
+  //  - no começo (ainda sem posição): qualquer um dos primeiros acordes.
+  // state: { pos, cand, votes, skip }
+  function followStep(state, chords, chroma, opts) {
+    opts = opts || {};
+    const minScore = opts.minScore || 0.7, margin = opts.margin || 0.08, need = opts.votes || 2;
+    const vote = (idx, n) => {
+      if (state.cand === idx) state.votes++; else { state.cand = idx; state.votes = 1; }
+      if (state.votes >= n) { state.pos = idx; state.cand = -1; state.votes = 0; state.skip = 0; return true; }
+      return false;
+    };
+
+    if (state.pos < 0) {                                   // começo da música
+      let best = -1, bs = 0;
+      for (let k = 0; k < Math.min(chords.length, opts.look || 4); k++) {
+        const sc = chordScore(chroma, chords[k]);
+        if (sc > bs + 0.02) { bs = sc; best = k; }
+      }
+      if (best >= 0 && bs >= minScore) return vote(best, need + 1);
+      state.cand = -1; state.votes = 0;
+      return false;
+    }
+
+    const n1 = nextDistinct(chords, state.pos);
+    if (n1 < 0) return false;
+    const cur = chordScore(chroma, chords[state.pos]);
+    const s1 = chordScore(chroma, chords[n1]);
+
+    if (s1 >= minScore && s1 > cur + margin) { state.skip = 0; return vote(n1, need); }
+    state.cand = -1; state.votes = 0;
+
+    const n2 = nextDistinct(chords, state.pos, n1);
+    if (n2 >= 0) {
+      const s2 = chordScore(chroma, chords[n2]);
+      if (s2 >= 0.85 && s2 > s1 + 0.25 && cur < 0.5 && s1 < 0.5) {
+        state.skip = (state.skip || 0) + 1;
+        if (state.skip >= 15) { state.pos = n2; state.skip = 0; return true; }
+        return false;
+      }
+    }
+    state.skip = 0;
+    return false;
+  }
+
+  function estimateKey(chords) {
+    const parsed = chords.map(parseChord).filter(Boolean);
+    if (!parsed.length) return { tonic: 0, scale: [0, 2, 4, 5, 7, 9, 11], label: '–' };
+    const maj = [0, 2, 4, 5, 7, 9, 11];
+    let best = 0, bestScore = -1;
+    for (let t = 0; t < 12; t++) {
+      const sc = new Set(maj.map((i) => (t + i) % 12));
+      let s = 0;
+      parsed.forEach((c) => { chordTones(c).forEach((p) => { if (sc.has(p)) s += 3; }); });   // encaixe das notas pesa mais que o acorde final
+      const first = parsed[0].root, last = parsed[parsed.length - 1].root, rel = (t + 9) % 12;
+      if (last === t || last === rel) s += 2;
+      if (first === t || first === rel) s += 1;
+      if (s > bestScore) { bestScore = s; best = t; }
+    }
+    const scale = maj.map((i) => (best + i) % 12);
+    const last = parsed[parsed.length - 1].root;
+    const minorish = last === (best + 9) % 12;
+    return { tonic: best, scale, label: minorish ? SHARP[(best + 9) % 12] + 'm' : SHARP[best] };
+  }
+
+  // Texto da função (acordes entre \u0001 e \u0002) -> estrutura de linhas.
+  function parseSong(text) {
+    const lines = [];
+    const chords = [];
+    (text || '').split('\n').forEach((raw) => {
+      const segs = [];
+      let last = 0, m;
+      const re = /\u0001([^\u0002]*)\u0002/g;
+      while ((m = re.exec(raw))) {
+        if (m.index > last) segs.push({ c: false, v: raw.slice(last, m.index) });
+        segs.push({ c: true, v: m[1] });
+        chords.push(m[1]);
+        last = re.lastIndex;
+      }
+      if (last < raw.length) segs.push({ c: false, v: raw.slice(last) });
+      const hasChord = segs.some((s) => s.c);
+      const onlyChords = hasChord && segs.every((s) => s.c || !s.v.trim());
+      lines.push({ segs, chordLine: onlyChords });
+    });
+    return { lines, chords };
+  }
+
+  function median(a) {
+    const s = a.slice().sort((x, y) => x - y);
+    return s[Math.floor(s.length / 2)];
+  }
+
+  function pct(arr, p) {
+    if (!arr.length) return null;
+    const s = arr.slice().sort((x, y) => x - y);
+    return s[Math.round((p / 100) * (s.length - 1))];
+  }
+  // Notas de reconhecimento de um acorde (pontuações 0..1 colhidas enquanto ele era o atual) -> 0..1.
+  // Usa a média da melhor metade, para ignorar o início (som do acorde anterior) e pausas.
+  function recognitionQuality(scores) {
+    if (!scores || scores.length < 3) return null;
+    const s = scores.slice().sort((a, b) => b - a);
+    const top = s.slice(0, Math.max(2, Math.ceil(s.length / 2)));
+    const m = top.reduce((a, b) => a + b, 0) / top.length;
+    return Math.max(0, Math.min(1, (m - 0.5) / 0.4));
+  }
+  function midiName(m) { return SHARP[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); }
+
+  // Desvio (em semitons inteiros) que melhor encaixa o intervalo cantado [lo, hi] no alcance [rlo, rhi].
+  function suggestShift(lo, hi, rlo, rhi) {
+    let best = null;
+    for (let s = -6; s <= 6; s++) {
+      if (lo + s >= rlo && hi + s <= rhi && (best === null || Math.abs(s) < Math.abs(best))) best = s;
+    }
+    return best;
+  }
+
+  /* ---- diagramas de acordes (violão, afinação padrão E A D G B e; cordas da mais grave à mais aguda) ---- */
+  const STRING_PC = [4, 9, 2, 7, 11, 4];
+  // Formas móveis: casas relativas à casa base (-1 = corda abafada).
+  const SHAPES_E = { '': [0, 2, 2, 1, 0, 0], m: [0, 2, 2, 0, 0, 0], '7': [0, 2, 0, 1, 0, 0], m7: [0, 2, 0, 0, 0, 0], maj7: [0, 2, 1, 1, 0, 0], sus4: [0, 2, 2, 2, 0, 0], '5': [0, 2, 2, -1, -1, -1], '6': [0, 2, 2, 1, 2, 0], '9': [0, 2, 0, 1, 0, 2] };
+  const SHAPES_A = { '': [-1, 0, 2, 2, 2, 0], m: [-1, 0, 2, 2, 1, 0], '7': [-1, 0, 2, 0, 2, 0], m7: [-1, 0, 2, 0, 1, 0], maj7: [-1, 0, 2, 1, 2, 0], sus4: [-1, 0, 2, 2, 3, 0], sus2: [-1, 0, 2, 2, 0, 0], '5': [-1, 0, 2, 2, -1, -1], '6': [-1, 0, 2, 2, 2, 2], dim: [-1, 0, 1, 2, 1, -1], aug: [-1, 0, 3, 2, 2, 1] };
+  // Posições abertas mais usadas.
+  const OPEN = {
+    C: [-1, 3, 2, 0, 1, 0], D: [-1, -1, 0, 2, 3, 2], G: [3, 2, 0, 0, 0, 3], F: [-1, -1, 3, 2, 1, 1],
+    Dm: [-1, -1, 0, 2, 3, 1], C7: [-1, 3, 2, 3, 1, 0], G7: [3, 2, 0, 0, 0, 1], D7: [-1, -1, 0, 2, 1, 2],
+    B7: [-1, 2, 1, 2, 0, 2], Dm7: [-1, -1, 0, 2, 1, 1], Cmaj7: [-1, 3, 2, 0, 0, 0], Fmaj7: [-1, -1, 3, 2, 1, 0],
+    Dmaj7: [-1, -1, 0, 2, 2, 2], Gmaj7: [3, 2, 0, 0, 0, 2], Dsus4: [-1, -1, 0, 2, 3, 3], Dsus2: [-1, -1, 0, 2, 3, 0],
+    Cadd9: [-1, 3, 2, 0, 3, 0],
+  };
+
+  function qualityKey(ext) {
+    const e = ext.replace(/add\d+/g, '');
+    if (/^5$/.test(e)) return '5';
+    if (/dim|º|°/.test(e)) return 'dim';
+    if (/aug|\+/.test(e)) return 'aug';
+    if (/sus2/.test(e)) return 'sus2';
+    if (/sus/.test(e)) return 'sus4';
+    const minor = /^(m(?!aj)|min|-)/.test(e);
+    if (/maj\d|M\d|\dM/.test(e)) return 'maj7';
+    if (minor) return /7|9|11|13/.test(e) ? 'm7' : 'm';
+    if (/6/.test(e)) return '6';
+    if (/9/.test(e) && !/7/.test(e)) return '9';
+    if (/7|9|11|13/.test(e)) return '7';
+    return '';
+  }
+
+  function shapeNotes(frets) {
+    const pcs = [];
+    frets.forEach((f, i) => { if (f >= 0) pcs.push((STRING_PC[i] + f) % 12); });
+    return pcs;
+  }
+
+  // Lista de posições possíveis: { frets[6], barre|null, label, exact }.
+  function chordShapes(str) {
+    const c = parseChord(str);
+    if (!c) return [];
+    const tones = chordTones(c);
+    const out = [], seen = new Set();
+    const push = (frets, label, barreFret) => {
+      const id = frets.join(',');
+      if (seen.has(id)) return;
+      seen.add(id);
+      let barre = null;
+      if (barreFret > 0) {
+        const idx = frets.map((f, i) => (f >= 0 ? i : -1)).filter((i) => i >= 0);
+        barre = { fret: barreFret, from: idx[0], to: idx[idx.length - 1] };
+      }
+      const pcs = new Set(shapeNotes(frets));
+      const exact = tones.every((p) => pcs.has(p)) && [...pcs].every((p) => tones.includes(p));
+      out.push({ frets, barre, label, exact });
+    };
+    const open = OPEN[str.split('/')[0]];
+    if (open) push(open.slice(), 'Posição aberta', 0);
+    const minor = /^(m(?!aj)|min|-)/.test(c.ext);
+    for (const key of [qualityKey(c.ext), minor ? 'm' : '']) {
+      const mov = [];
+      if (SHAPES_E[key]) { const f = (c.root - 4 + 12) % 12; mov.push({ f, frets: SHAPES_E[key].map((v) => (v < 0 ? -1 : v + f)) }); }
+      if (SHAPES_A[key]) { const f = (c.root - 9 + 12) % 12; mov.push({ f, frets: SHAPES_A[key].map((v) => (v < 0 ? -1 : v + f)) }); }
+      mov.sort((a, b) => a.f - b.f);
+      mov.forEach((m) => push(m.frets, m.f === 0 ? 'Posição aberta' : 'Pestana na ' + m.f + 'ª casa', m.f));
+      if (out.length) break;
+    }
+    return out;
+  }
+
+  // Nota do tom mais próxima de uma altura (MIDI com fração). diff = alvo - cantado, em semitons.
+  function nearestScaleNote(midiF, pcs) {
+    let best = null;
+    const base = Math.round(midiF);
+    for (let m = base - 7; m <= base + 7; m++) {
+      if (!pcs.includes(((m % 12) + 12) % 12)) continue;
+      const d = m - midiF;
+      if (!best || Math.abs(d) < Math.abs(best.diff)) best = { midi: m, diff: d };
+    }
+    return best;
+  }
+  // Texto de direção para chegar na nota alvo.
+  function guidance(diff, tolCents) {
+    const c = Math.abs(diff) * 100;
+    if (c <= tolCents) return { hit: true, dir: 0, how: 'nota certa' };
+    const dir = diff > 0 ? 1 : -1;
+    const verb = dir > 0 ? 'suba' : 'desça';
+    const st = Math.abs(diff);
+    const how = st < 0.75 ? verb + ' só um pouco (' + Math.round(c) + '¢)' : verb + ' ~' + Math.round(st) + (Math.round(st) === 1 ? ' semitom' : ' semitons');
+    return { hit: false, dir, how };
+  }
+  function gradeOf(p) {
+    if (p >= 90) return { stars: 5, label: 'Excelente!' };
+    if (p >= 75) return { stars: 4, label: 'Muito bom' };
+    if (p >= 60) return { stars: 3, label: 'Bom' };
+    if (p >= 40) return { stars: 2, label: 'Continue treinando' };
+    return { stars: 1, label: 'Vamos praticar' };
+  }
+
+  const api = {
+    nearestScaleNote, guidance, gradeOf, noteIndex, parseChord, chordTones, transposeChord, freqToNote, detectPitch,
+    chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
+    pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof document === 'undefined') return;
+
+  /* ========================= interface ========================= */
+  const $ = (s) => document.querySelector(s);
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sem storage */ } },
+  };
+
+  const DEFAULT_API = 'https://wdulvdrilcamsdcnyjfu.supabase.co/functions/v1/cifra';
+
+  const S = {
+    song: null, parsed: null, key: null, tr: 0, fs: 14, chords: [], els: [],
+    live: false, scroll: false, listen: false, voice: false, speed: 30,
+    follow: { pos: -1, cand: -1, votes: 0 }, audio: null, timer: null,
+    pitchHist: [], lastVoice: 0, wake: null,
+    nextIdx: -1, dlg: null, ch: {}, uniq: [], hintN: 0,
+    tol: 20, trail: [], stab: { m: null, c: 0 }, sess: [], cap: null, shift: 0,
+    sc: { on: 0, hit: 0, key: 0, dev: 0, total: 0, byPos: {}, recent: [] },
+    tgt: null, mute: 0, out: null,
+  };
+
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.className = 'show';
+    clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = ''), 3200);
+  }
+  function setStatus(msg, err) { const s = $('#status'); s.textContent = msg || ''; s.className = err ? 'err' : 'muted'; }
+  function show(id) { ['home', 'song'].forEach((x) => ($('#' + x).hidden = x !== id)); }
+
+  /* ---- rede ---- */
+  async function callApi(params) {
+    const base = LS.get('cl_api', DEFAULT_API);
+    if (!base) throw new Error('Toque em ⚙ e informe a URL da função de busca.');
+    const u = new URL(base);
+    Object.keys(params).forEach((k) => u.searchParams.set(k, params[k]));
+    let r;
+    try { r = await fetch(u.toString()); } catch (e) { throw new Error('Sem conexão com a função de busca.'); }
+    let j = {};
+    try { j = await r.json(); } catch (e) { /* corpo vazio */ }
+    if (!r.ok || j.error) throw new Error(j.error || 'Erro ' + r.status);
+    return j;
+  }
+
+  const URL_RE = /(?:https?:\/\/)?(?:www\.|m\.)?cifraclub\.com(?:\.br)?\/[a-z0-9-]+\/[a-z0-9-]+\/?/i;
+
+  async function openByUrl(url) {
+    setStatus('Buscando cifra…');
+    const j = await callApi({ url });
+    setStatus('');
+    saveRecent(j);
+    openSong(j);
+  }
+
+  async function search(q) {
+    q = q.trim();
+    if (!q) return;
+    $('#results').textContent = '';
+    try {
+      const m = URL_RE.exec(q);
+      if (m) return await openByUrl(/^https?:/i.test(m[0]) ? m[0] : 'https://' + m[0]);
+      setStatus('Procurando…');
+      const j = await callApi({ q });
+      if (!j.results || !j.results.length) return setStatus('Nada encontrado. Tente "artista música" ou cole o link.', true);
+      if (j.results.length === 1) return await openByUrl(j.results[0].url);
+      setStatus('Escolha a música:');
+      j.results.forEach((r) => {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.className = 'item';
+        const t = document.createElement('b'); t.textContent = r.title;
+        const a = document.createElement('small'); a.textContent = r.artist;
+        b.append(t, a);
+        b.onclick = () => openByUrl(r.url).catch((e) => setStatus(e.message, true));
+        li.append(b); $('#results').append(li);
+      });
+    } catch (e) { setStatus(e.message, true); }
+  }
+
+  /* ---- print (OCR no aparelho) ---- */
+  function loadTesseract() {
+    return new Promise((res, rej) => {
+      if (root.Tesseract) return res(root.Tesseract);
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.onload = () => res(root.Tesseract);
+      s.onerror = () => rej(new Error('Não consegui carregar o leitor de imagem (precisa de internet).'));
+      document.head.append(s);
+    });
+  }
+  async function fromImage(file) {
+    try {
+      setStatus('Lendo o print… (na 1ª vez baixa o idioma, pode demorar)');
+      const T = await loadTesseract();
+      const { data } = await T.recognize(file, 'por');
+      const text = data.text || '';
+      const m = URL_RE.exec(text);
+      if (m) return search(m[0]);
+      const lines = text.split('\n').map((l) => l.replace(/[^\p{L}\p{N}\s'-]/gu, ' ').replace(/\s+/g, ' ').trim()).filter((l) => l.length >= 3);
+      if (!lines.length) return setStatus('Não consegui ler texto nesse print.', true);
+      const q = lines.slice(0, 2).join(' ');
+      $('#q').value = q;
+      toast('Li: "' + q + '". Ajuste se precisar.');
+      search(q);
+    } catch (e) { setStatus(e.message, true); }
+  }
+
+  /* ---- recentes ---- */
+  function saveRecent(j) {
+    const list = LS.get('cl_recent', []).filter((x) => x.url !== j.url);
+    list.unshift({ title: j.title, artist: j.artist, url: j.url, text: j.text });
+    LS.set('cl_recent', list.slice(0, 20));
+    renderRecent();
+  }
+  function renderRecent() {
+    const ul = $('#recent'); ul.textContent = '';
+    const list = LS.get('cl_recent', []);
+    if (!list.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'Nada ainda.'; ul.append(li); return; }
+    list.forEach((r) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button'); b.className = 'item';
+      const t = document.createElement('b'); t.textContent = r.title || r.url;
+      const a = document.createElement('small'); a.textContent = r.artist || '';
+      b.append(t, a); b.onclick = () => openSong(r);
+      li.append(b); ul.append(li);
+    });
+  }
+
+  /* ---- cifra ---- */
+  function openSong(j) {
+    stopLive();
+    S.song = j; S.parsed = parseSong(j.text); S.tr = 0; S.follow = { pos: -1, cand: -1, votes: 0 }; S.sess = []; S.ch = {}; S.hintN = 0;
+    S.key = estimateKey(S.parsed.chords);
+    $('#stitle').textContent = j.title || 'Cifra';
+    $('#sartist').textContent = j.artist || '';
+    renderSheet(); show('song');
+    $('#sheet').scrollTop = 0;
+  }
+
+  function renderSheet() {
+    const sheet = $('#sheet'); sheet.textContent = '';
+    sheet.style.fontSize = S.fs + 'px';
+    S.els = []; S.chords = [];
+    let ci = 0;
+    S.parsed.lines.forEach((L) => {
+      const d = document.createElement('div');
+      d.className = 'ln' + (L.chordLine ? ' cl' : '');
+      let pending = 0;
+      L.segs.forEach((s) => {
+        if (s.c) {
+          const name = transposeChord(s.v, S.tr);
+          const sp = document.createElement('span');
+          sp.className = 'ch'; sp.textContent = name; sp.dataset.i = ci;
+          sp.onclick = () => openChord(+sp.dataset.i);
+          S.els.push(sp); S.chords.push(name); ci++;
+          pending += name.length - s.v.length;
+          d.append(sp);
+        } else {
+          let t = s.v;
+          if (pending > 0) { const lead = /^ */.exec(t)[0].length; t = t.slice(Math.min(pending, lead)); }
+          else if (pending < 0) t = ' '.repeat(-pending) + t;
+          pending = 0;
+          d.append(t);
+        }
+      });
+      if (!L.segs.length) d.textContent = ' ';
+      sheet.append(d);
+    });
+    S.uniq = Array.from(new Set(S.chords));
+    const kn = transposeChord(S.key.label.replace(/m$/, ''), S.tr) + (/m$/.test(S.key.label) ? 'm' : '');
+    $('#keyl').textContent = S.tr ? kn + ' (' + (S.tr > 0 ? '+' : '') + S.tr + ')' : kn;
+    paintPos();
+  }
+
+  function hueOf(q) { return Math.round(120 * q); }   // 0 = vermelho, 120 = verde
+
+  function paintPos() {
+    const pos = S.follow.pos;
+    const cur = pos >= 0 ? S.chords[pos] : '–';
+    let nxt = '–';
+    S.nextIdx = -1;
+    for (let i = pos + 1; i < S.chords.length; i++) if (S.chords[i] !== cur) { nxt = S.chords[i]; S.nextIdx = i; break; }
+    S.els.forEach((e, i) => {
+      e.classList.toggle('on', i === pos);
+      e.classList.toggle('next', i === S.nextIdx);
+      const q = i < pos && S.ch[i] ? recognitionQuality(S.ch[i].scores) : null;
+      if (q == null) { e.style.background = ''; e.style.color = ''; e.style.boxShadow = ''; }
+      else {
+        const h = hueOf(q);
+        e.style.background = 'hsl(' + h + ' 55% 22%)'; e.style.color = 'hsl(' + h + ' 90% 66%)';
+        e.style.boxShadow = '0 0 0 1px hsl(' + h + ' 70% 40%)';
+      }
+    });
+    $('#cur').textContent = cur; $('#nxt').textContent = nxt;
+  }
+
+  /* ---- diagrama do acorde ---- */
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs, text) {
+    const e = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach((k) => e.setAttribute(k, attrs[k]));
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function drawChord(shape) {
+    const W = 170, H = 222, x0 = 36, dx = 20, y0 = 44, dy = 30, rows = 5;
+    const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': 'Diagrama do acorde' });
+    const frets = shape.frets;
+    const pressed = frets.filter((f) => f > 0);
+    const maxF = pressed.length ? Math.max.apply(null, pressed) : 0;
+    const base = maxF <= rows ? 1 : Math.min.apply(null, pressed);
+    const sx = (i) => x0 + i * dx;
+    const line = '#5b6377';
+    // casas e cordas
+    for (let r = 0; r <= rows; r++) svg.append(svgEl('line', { x1: sx(0), x2: sx(5), y1: y0 + r * dy, y2: y0 + r * dy, stroke: line, 'stroke-width': r === 0 && base === 1 ? 5 : 1.5 }));
+    for (let i = 0; i < 6; i++) svg.append(svgEl('line', { x1: sx(i), x2: sx(i), y1: y0, y2: y0 + rows * dy, stroke: line, 'stroke-width': 1.5 }));
+    if (base > 1) svg.append(svgEl('text', { x: 4, y: y0 + dy / 2 + 5, fill: '#8b93a7', 'font-size': 14 }, base + 'ª'));
+    // pestana
+    if (shape.barre && shape.barre.fret >= base && shape.barre.fret < base + rows) {
+      const cy = y0 + (shape.barre.fret - base + 0.5) * dy;
+      svg.append(svgEl('rect', { x: sx(shape.barre.from) - 9, y: cy - 9, width: sx(shape.barre.to) - sx(shape.barre.from) + 18, height: 18, rx: 9, fill: '#ff9f1c', opacity: 0.9 }));
+    }
+    // dedos, cordas soltas e abafadas
+    frets.forEach((f, i) => {
+      if (f < 0) svg.append(svgEl('text', { x: sx(i), y: y0 - 12, fill: '#ff5c5c', 'font-size': 16, 'text-anchor': 'middle', 'font-weight': 700 }, '×'));
+      else if (f === 0) svg.append(svgEl('circle', { cx: sx(i), cy: y0 - 17, r: 6, fill: 'none', stroke: '#e8eaf0', 'stroke-width': 2 }));
+      else svg.append(svgEl('circle', { cx: sx(i), cy: y0 + (f - base + 0.5) * dy, r: 10, fill: '#ff9f1c' }));
+    });
+    ['E', 'A', 'D', 'G', 'B', 'E'].forEach((n, i) => svg.append(svgEl('text', { x: sx(i), y: y0 + rows * dy + 20, fill: '#8b93a7', 'font-size': 13, 'text-anchor': 'middle' }, n)));
+    return svg;
+  }
+
+  function renderChordDialog() {
+    const d = S.dlg;
+    const name = S.chords[d.i];
+    const c = parseChord(name);
+    $('#cname').textContent = name;
+    const box = $('#cdraw'); box.textContent = '';
+    const info = $('#cinfo');
+    if (!d.shapes.length) {
+      info.textContent = 'Não tenho diagrama para este acorde.';
+      $('#cvar').textContent = ''; $('#cprev').hidden = $('#cnext').hidden = true;
+      return;
+    }
+    const sh = d.shapes[d.v];
+    box.append(drawChord(sh));
+    const notes = c ? chordTones(c).map((p) => SHARP[p]).join(' · ') : '';
+    const fr = sh.frets.map((f) => (f < 0 ? 'x' : f)).join(' ');
+    let t = 'Notas: ' + notes + '\nCasas (grave → aguda): ' + fr;
+    if (c && c.bass != null) t += '\nBaixo no ' + SHARP[c.bass] + ': toque essa nota na corda mais grave.';
+    if (!sh.exact) t += '\nVersão simplificada (sem algumas notas extras).';
+    info.textContent = t;
+    $('#cvar').textContent = sh.label + '  (' + (d.v + 1) + '/' + d.shapes.length + ')';
+    $('#cprev').hidden = $('#cnext').hidden = d.shapes.length < 2;
+  }
+
+  function openChord(i) {
+    S.dlg = { i, v: 0, shapes: chordShapes(S.chords[i]) };
+    $('#cdlg').hidden = false;
+    renderChordDialog();
+  }
+  function closeChord() { $('#cdlg').hidden = true; S.dlg = null; }
+
+  function setPos(i, auto) {
+    if (i < S.follow.pos) Object.keys(S.ch).forEach((k) => { if (+k >= i) delete S.ch[k]; });   // voltou: refaz a cor dali em diante
+    S.follow.pos = i; S.follow.cand = -1; S.follow.votes = 0; S.hintN = 0;
+    paintPos();
+    const el = S.els[i];
+    if (el && (auto || S.live)) {
+      const sheet = $('#sheet');
+      const ln = el.parentElement;
+      sheet.scrollTo({ top: Math.max(0, ln.offsetTop - sheet.clientHeight * 0.3), behavior: 'smooth' });
+    }
+  }
+
+  /* ---- modo live ---- */
+  function chip(id, on) { $(id).classList.toggle('on', !!on); }
+
+  function startLive() {
+    S.live = true;
+    document.body.classList.add('live');
+    $('#tools').hidden = true; $('#golive').hidden = true; $('#hud').hidden = false; $('#ctl').hidden = false;
+    lockScreen(); scrollLoop();
+  }
+  function stopLive() {
+    if (S.voice) scoreSummary();
+    closeChord();
+    S.live = false; S.scroll = false; S.listen = false; S.voice = false;
+    document.body.classList.remove('live');
+    ['#tScroll', '#tChords', '#tVoice'].forEach((x) => chip(x, false));
+    $('#tools').hidden = false; $('#golive').hidden = false; $('#hud').hidden = true; $('#ctl').hidden = true;
+    $('#voice').hidden = true; $('#warn').hidden = true;
+    stopAudio(); unlockScreen();
+  }
+  async function lockScreen() {
+    try { if ('wakeLock' in navigator) S.wake = await navigator.wakeLock.request('screen'); } catch (e) { /* sem wake lock */ }
+  }
+  function unlockScreen() { try { if (S.wake) S.wake.release(); } catch (e) { /* ok */ } S.wake = null; }
+
+  let y = 0, lastSet = 0, tPrev = 0;
+  function scrollLoop() {
+    const sheet = $('#sheet');
+    tPrev = performance.now(); y = sheet.scrollTop; lastSet = y;
+    sheet.onscroll = () => { if (Math.abs(sheet.scrollTop - lastSet) > 3) y = sheet.scrollTop; };
+    (function frame(t) {
+      if (!S.live) return;
+      const dt = (t - tPrev) / 1000; tPrev = t;
+      if (S.scroll) { y += S.speed * dt; lastSet = y; sheet.scrollTop = y; }
+      requestAnimationFrame(frame);
+    })(tPrev);
+  }
+
+  async function startAudio() {
+    if (S.audio) return true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+      const ctx = new (root.AudioContext || root.webkitAudioContext)();
+      const src = ctx.createMediaStreamSource(stream);
+      const an = ctx.createAnalyser();
+      an.fftSize = 16384; an.smoothingTimeConstant = 0.4; an.minDecibels = -110;
+      src.connect(an);
+      S.audio = { ctx, stream, an, time: new Float32Array(an.fftSize), spec: new Float32Array(an.frequencyBinCount) };
+      S.timer = setInterval(tick, 100);
+      return true;
+    } catch (e) {
+      toast('Não consegui usar o microfone. Libere a permissão no navegador (precisa de https).');
+      return false;
+    }
+  }
+  function stopAudio() {
+    clearInterval(S.timer); S.timer = null;
+    if (S.audio) {
+      try { S.audio.stream.getTracks().forEach((t) => t.stop()); S.audio.ctx.close(); } catch (e) { /* ok */ }
+      S.audio = null;
+    }
+  }
+  function maybeStopAudio() { if (!S.listen && !S.voice) stopAudio(); }
+
+  function tick() {
+    const A = S.audio; if (!A) return;
+    const muted = performance.now() < S.mute; // tocando o som de referência: não escutar
+    if (muted) { S.pitchHist = []; if (S.voice) voiceFrame(null); return; }
+    if (S.listen && S.chords.length) {
+      A.an.getFloatFrequencyData(A.spec);
+      const r = chromaFromSpectrum(A.spec, A.ctx.sampleRate, A.an.fftSize);
+      if (r.peakDb > -65) {
+        const before = S.follow.pos;
+        if (followStep(S.follow, S.chords, r.chroma) && S.follow.pos !== before) setPos(S.follow.pos, true);
+        trackChord(r.chroma);
+      } else {
+        $('#cmatchbar').style.width = '0%';
+      }
+    }
+    if (S.voice) {
+      A.an.getFloatTimeDomainData(A.time);
+      const p = detectPitch(A.time.subarray(A.time.length - 4096), A.ctx.sampleRate, 80, 1000, 0.15);
+      const now = performance.now();
+      if (p && p.clarity > 0.8) { S.pitchHist.push(p.freq); if (S.pitchHist.length > 5) S.pitchHist.shift(); S.lastVoice = now; }
+      else if (now - S.lastVoice > 500) S.pitchHist = [];
+      voiceFrame(S.pitchHist.length >= 3 ? median(S.pitchHist) : null);
+    }
+  }
+
+  // Guarda o quanto o som bate com o acorde atual, mostra a barra e avisa se está soando outro acorde.
+  function trackChord(chroma) {
+    const pos = S.follow.pos;
+    const hint = $('#chint');
+    if (pos < 0) { hint.textContent = 'Toque o primeiro acorde (ou toque nele na cifra para marcar).'; return; }
+    const curName = S.chords[pos];
+    const curS = chordScore(chroma, curName);
+    const d = S.ch[pos] || (S.ch[pos] = { scores: [] });
+    d.scores.push(curS); if (d.scores.length > 200) d.scores.shift();
+    const q = Math.max(0, Math.min(1, (curS - 0.5) / 0.4));
+    const bar = $('#cmatchbar');
+    bar.style.width = Math.round(q * 100) + '%'; bar.style.background = 'hsl(' + hueOf(q) + ' 75% 50%)';
+    let best = null, bs = 0;
+    S.uniq.forEach((c) => { const s = chordScore(chroma, c); if (s > bs) { bs = s; best = c; } });
+    if (best && best !== curName && bs >= 0.75 && bs > curS + 0.15) S.hintN++; else S.hintN = 0;
+    hint.textContent = S.hintN >= 4 ? 'Estou ouvindo ' + best + '. O esperado agora é ' + curName + '.' : 'Verde: reconhecido · vermelho: não reconhecido';
+  }
+
+  // Alvo da voz = notas do TOM da música (a melodia não segue as notas do acorde do violão).
+  function scalePcs() { return S.key.scale.map((p) => (p + S.tr + 120) % 12); }
+  function keyName() {
+    return transposeChord(S.key.label.replace(/m$/, ''), S.tr) + (/m$/.test(S.key.label) ? 'm' : '');
+  }
+
+  // Chamado a cada 100 ms com a frequência suavizada da voz (ou null se não há canto).
+  function voiceFrame(f) {
+    const now = performance.now();
+    let n = null, tg = null;
+    if (f) {
+      n = freqToNote(f);
+      const ok = Math.abs(n.cents) <= S.tol;
+      const mf = 69 + 12 * Math.log2(f / 440);
+      tg = nearestScaleNote(mf, scalePcs());
+      const gd = guidance(tg.diff, S.tol);
+      S.tgt = { midi: tg.midi, t: now };
+      S.trail.push({ m: mf, ok, mid: Math.abs(n.cents) <= 2 * S.tol, tg: tg.midi });
+      // placar: afinação (perto de qualquer semitom) e assertividade (perto de uma nota do tom)
+      S.sc.total++; if (ok) S.sc.on++;
+      if (gd.hit) S.sc.hit++;
+      if (scalePcs().includes(n.pc)) S.sc.key++;
+      S.sc.dev += Math.min(100, Math.abs(tg.diff) * 100);
+      S.sc.recent.push(gd.hit ? 1 : 0); if (S.sc.recent.length > 100) S.sc.recent.shift();
+      const p = S.follow.pos;
+      if (p >= 0) { const b = S.sc.byPos[p] || (S.sc.byPos[p] = { on: 0, total: 0 }); b.total++; if (gd.hit) b.on++; }
+      // nota estável (segurada por ~300 ms): alimenta alcance e sugestão de tom
+      if (S.stab.m === n.midi) S.stab.c++; else S.stab = { m: n.midi, c: 1 };
+      if (S.stab.c >= 3) {
+        if (S.sess.length < 3000) S.sess.push(n.midi);
+        if (S.cap) S.cap.vals.push(n.midi);
+      }
+    } else {
+      S.trail.push({ m: null });
+      S.stab = { m: null, c: 0 };
+    }
+    if (S.trail.length > 60) S.trail.shift();
+    showVoice(f, n, tg);
+    drawTrail();
+    showScore();
+    updateCapture(now);
+  }
+
+  function showVoice(f, n, target) {
+    const note = $('#vnote'), needle = $('#vneedle'), tag = $('#vtag'), tg = $('#vtarget'), gl = $('#vguide');
+    tg.textContent = 'Notas do tom ' + keyName() + ': ' + scalePcs().map((p) => SHARP[p]).join(' · ');
+    if (!f) { note.textContent = '–'; needle.style.left = '50%'; tag.textContent = 'Cante…'; tag.className = 'muted'; gl.textContent = ''; return; }
+    const gd = guidance(target.diff, S.tol);
+    gl.className = gd.hit ? 'ok' : Math.abs(target.diff) * 100 <= 2 * S.tol ? 'mid' : 'bad';
+    gl.textContent = gd.hit ? '✔ Nota certa: ' + midiName(target.midi) : '🎯 Alvo ' + midiName(target.midi) + ' → ' + gd.how;
+    const c = Math.max(-50, Math.min(50, n.cents));
+    needle.style.left = 50 + c + '%';
+    note.textContent = n.name + n.octave;
+    const a = Math.abs(n.cents);
+    let msg, cls;
+    if (a <= S.tol) { msg = 'Afinado'; cls = 'ok'; }
+    else if (a <= 2 * S.tol) { msg = n.cents > 0 ? 'Quase · um pouco alto ↑' : 'Quase · um pouco baixo ↓'; cls = 'mid'; }
+    else { msg = n.cents > 0 ? 'Alto ↑' : 'Baixo ↓'; cls = 'bad'; }
+    const inKey = scalePcs().includes(n.pc);
+    msg += ' (' + (n.cents > 0 ? '+' : '') + Math.round(n.cents) + '¢)';
+    msg += inKey ? ' · nota do tom' : ' · fora do tom';
+    tag.textContent = msg; tag.className = cls;
+  }
+
+  // Trilha dos últimos ~6 s: linha da sua voz sobre as notas do acorde atual.
+  function drawTrail() {
+    const cv = $('#vtrail');
+    if (!cv || cv.offsetParent === null) return;
+    const dpr = root.devicePixelRatio || 1;
+    const W = Math.max(120, Math.round(cv.clientWidth * dpr)), H = Math.round(cv.clientHeight * dpr);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const g = cv.getContext('2d');
+    g.clearRect(0, 0, W, H);
+    const vals = S.trail.filter((p) => p.m != null).map((p) => p.m);
+    const centre = vals.length ? median(vals) : (S.range ? (S.range.lo + S.range.hi) / 2 : 60);
+    const span = 9, lo = centre - span, hi = centre + span;
+    const Y = (m) => H - ((m - lo) / (hi - lo)) * H;
+    // notas do tom (faixas) e nomes na lateral; a tônica fica mais forte
+    g.font = Math.round(10 * dpr) + 'px system-ui, sans-serif';
+    const sc = scalePcs(), tonic = (S.key.tonic + S.tr + 120) % 12;
+    const half = (S.tol / 100) * (H / (hi - lo));
+    for (let m = Math.ceil(lo); m <= hi; m++) {
+      const pc = ((m % 12) + 12) % 12;
+      if (!sc.includes(pc)) continue;
+      g.fillStyle = pc === tonic ? 'rgba(120,170,255,.34)' : 'rgba(120,170,255,.16)';
+      g.fillRect(0, Y(m) - half, W, Math.max(2, half * 2));
+      g.fillStyle = '#9db8ff';
+      g.fillText(midiName(m), 3 * dpr, Y(m) - 2 * dpr);
+    }
+    // nota alvo atual (linha tracejada branca)
+    const last = S.trail[S.trail.length - 1];
+    if (last && last.tg != null) {
+      g.save(); g.setLineDash([6 * dpr, 5 * dpr]); g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5 * dpr;
+      g.beginPath(); g.moveTo(0, Y(last.tg)); g.lineTo(W, Y(last.tg)); g.stroke(); g.restore();
+    }
+    // linha da voz
+    const step = W / 59;
+    g.lineWidth = 3 * dpr; g.lineCap = 'round';
+    for (let i = 1; i < S.trail.length; i++) {
+      const a = S.trail[i - 1], b = S.trail[i];
+      if (a.m == null || b.m == null) continue;
+      g.strokeStyle = b.ok ? '#3ddc84' : b.mid ? '#ffd166' : '#ff5c5c';
+      g.beginPath();
+      g.moveTo((i - 1 + (60 - S.trail.length)) * step, Y(a.m));
+      g.lineTo((i + (60 - S.trail.length)) * step, Y(b.m));
+      g.stroke();
+    }
+  }
+
+  function showScore() {
+    const s = S.sc;
+    const el = $('#vscore');
+    if (!s.total) { el.textContent = 'Assertividade: –'; return; }
+    const all = Math.round((100 * s.hit) / s.total);
+    const rec = s.recent.length ? Math.round((100 * s.recent.reduce((a, b) => a + b, 0)) / s.recent.length) : all;
+    el.textContent = 'Assertividade: ' + all + '% · últimos 10 s: ' + rec + '%';
+  }
+
+  // Pop-up de pontuação. auto=true: aberto ao parar (só se cantou o bastante).
+  function scoreSummary() { openScore(true); }
+  function openScore(auto) {
+    const s = S.sc;
+    if (s.total < 30 && auto) return;
+    const el = $('#sdlg');
+    if (!s.total) {
+      $('#sbig').textContent = '–'; $('#sbig').style.color = ''; $('#sgrade').textContent = 'Cante um pouco para ver sua pontuação.';
+      $('#smeters').innerHTML = ''; $('#sinfo').textContent = '';
+      el.hidden = false; return;
+    }
+    const P = (x) => Math.round((100 * x) / s.total);
+    const hit = P(s.hit), tune = P(s.on), inkey = P(s.key);
+    const gr = gradeOf(hit);
+    $('#sbig').textContent = hit + '%'; $('#sbig').style.color = 'hsl(' + hueOf(hit / 100) + ' 75% 55%)';
+    $('#sgrade').textContent = '★'.repeat(gr.stars) + '☆'.repeat(5 - gr.stars) + '  ' + gr.label;
+    const row = (name, v) => '<div class="mrow"><span>' + name + '</span><div class="mbar"><i style="width:' + v + '%;background:hsl(' + hueOf(v / 100) + ' 75% 50%)"></i></div><b>' + v + '%</b></div>';
+    $('#smeters').innerHTML = row('Assertividade', hit) + row('Afinação', tune) + row('Dentro do tom', inkey);
+    let worst = null, best = null;
+    Object.keys(s.byPos).forEach((k) => {
+      const b = s.byPos[k]; if (b.total < 10 || !S.chords[k]) return;
+      const p = b.on / b.total;
+      if (!worst || p < worst.p) worst = { p, k: +k };
+      if (!best || p > best.p) best = { p, k: +k };
+    });
+    const lines = ['Tempo cantando: ' + Math.round(s.total / 10) + ' s · desvio médio do alvo: ' + Math.round(s.dev / s.total) + '¢'];
+    if (worst && best && worst.k !== best.k) {
+      lines.push('Melhor trecho: acorde ' + S.chords[best.k] + ' (' + Math.round(best.p * 100) + '%)');
+      lines.push('Mais difícil: acorde ' + S.chords[worst.k] + ' (' + Math.round(worst.p * 100) + '%)');
+    }
+    lines.push(inkey < 70 ? 'Dica: muitas notas fora do tom. Use "🔊 Nota alvo" para ouvir a nota antes de cantar.' : tune < 70 ? 'Dica: você está no tom, mas oscilando. Segure cada nota com calma.' : 'Dica: tente a tolerância "Afiado" em ⚙ Voz.');
+    $('#sinfo').textContent = lines.join('\n');
+    el.hidden = false;
+  }
+  function closeScore() { $('#sdlg').hidden = true; }
+
+  // Som de referência (seno suave) para achar a nota. O microfone fica mudo enquanto toca.
+  function playTone(midi, dur) {
+    dur = dur || 1.6;
+    const AC = root.AudioContext || root.webkitAudioContext;
+    const ctx = (S.audio && S.audio.ctx) || S.out || (S.out = new AC());
+    try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) { /* ok */ }
+    const f = 440 * Math.pow(2, (midi - 69) / 12), t0 = ctx.currentTime;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.3, t0 + 0.03);
+    g.gain.setValueAtTime(0.3, t0 + dur - 0.25); g.gain.linearRampToValueAtTime(0, t0 + dur);
+    [[1, 1], [2, 0.25], [3, 0.08]].forEach((h) => {
+      const o = ctx.createOscillator(), gg = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f * h[0]; gg.gain.value = h[1];
+      o.connect(gg); gg.connect(g); o.start(t0); o.stop(t0 + dur);
+    });
+    g.connect(ctx.destination);
+    S.mute = performance.now() + dur * 1000 + 300;
+    toast('🔊 ' + midiName(midi));
+  }
+  function centreMidi() {
+    const v = S.sess.length ? median(S.sess.slice(-60)) : S.range && S.range.lo != null ? (S.range.lo + S.range.hi) / 2 : 60;
+    return v;
+  }
+  function playTarget() {
+    const fresh = S.tgt && performance.now() - S.tgt.t < 4000;
+    if (fresh) return playTone(S.tgt.midi);
+    playTonic();
+  }
+  function playTonic() {
+    const t = (S.key.tonic + S.tr + 120) % 12;
+    const c = centreMidi();
+    let m = Math.round(c);
+    for (let d = 0; d < 12; d++) { if ((((m + d) % 12) + 12) % 12 === t) { m = m + d; break; } }
+    if (m - c > 6) m -= 12;
+    playTone(m);
+  }
+
+  function resetVoiceSession() {
+    S.trail = []; S.stab = { m: null, c: 0 }; S.sess = []; S.cap = null; S.shift = 0;
+    S.sc = { on: 0, hit: 0, key: 0, dev: 0, total: 0, byPos: {}, recent: [] }; S.tgt = null;
+    $('#vapply').hidden = true; $('#vmsg').textContent = '';
+    showScore();
+  }
+
+  /* ---- alcance da voz e sugestão de tom ---- */
+  function showRange() {
+    const r = S.range;
+    $('#vrange').textContent = r && r.lo != null && r.hi != null ? 'Alcance: ' + midiName(r.lo) + '–' + midiName(r.hi) : 'Alcance: não medido';
+  }
+
+  function startCapture(which) {
+    if (!S.voice) { $('#vmsg').textContent = 'Ligue o botão Voz primeiro.'; return; }
+    S.cap = { which, end: performance.now() + 6000, vals: [] };
+    $('#vmsg').textContent = which === 'lo' ? 'Cante a nota mais GRAVE que você alcança sem forçar…' : 'Cante a nota mais AGUDA que você alcança sem forçar…';
+  }
+
+  function updateCapture(now) {
+    const c = S.cap;
+    if (!c) return;
+    if (now < c.end) { $('#vmsg').textContent = (c.which === 'lo' ? 'Mais GRAVE' : 'Mais AGUDA') + ': cante e segure… ' + Math.ceil((c.end - now) / 1000) + ' s'; return; }
+    S.cap = null;
+    if (c.vals.length < 5) { $('#vmsg').textContent = 'Não ouvi bem. Chegue mais perto do microfone e tente de novo.'; return; }
+    const v = c.which === 'lo' ? pct(c.vals, 10) : pct(c.vals, 90);
+    const r = Object.assign({}, S.range || {});
+    r[c.which] = v;
+    if (r.lo != null && r.hi != null && r.lo >= r.hi) { $('#vmsg').textContent = 'A nota grave precisa ficar abaixo da aguda. Meça de novo.'; return; }
+    S.range = r; LS.set('cl_range', r); showRange();
+    $('#vmsg').textContent = (c.which === 'lo' ? 'Grave: ' : 'Agudo: ') + midiName(v) + ' salvo.';
+  }
+
+  function suggestTone() {
+    const msg = $('#vmsg');
+    $('#vapply').hidden = true;
+    const r = S.range;
+    if (!r || r.lo == null || r.hi == null) { msg.textContent = 'Meça seu alcance primeiro (grave e agudo).'; return; }
+    if (S.sess.length < 40) { msg.textContent = 'Cante um trecho da música com a voz ligada (uns 15 s) e toque de novo.'; return; }
+    const lo = pct(S.sess, 5), hi = pct(S.sess, 95);
+    const s = suggestShift(lo, hi, r.lo, r.hi);
+    const base = 'Você cantou de ' + midiName(lo) + ' a ' + midiName(hi) + ' (seu alcance: ' + midiName(r.lo) + '–' + midiName(r.hi) + '). ';
+    if (s === null) { msg.textContent = base + 'Esse trecho é mais largo que seu alcance em qualquer tom. Tente outro trecho ou cante só a melodia principal.'; return; }
+    if (s === 0) { msg.textContent = base + 'O tom atual cabe na sua voz. (Estimativa pelas notas que você cantou.)'; return; }
+    S.shift = s;
+    msg.textContent = base + 'Sugestão: ' + (s > 0 ? '+' : '') + s + ' semitom(ns). (Estimativa pelas notas que você cantou.)';
+    $('#vapply').hidden = false;
+    $('#vapply').textContent = 'Aplicar ' + (s > 0 ? '+' : '') + s;
+  }
+
+  function applyTone() {
+    if (!S.shift) return;
+    S.tr = Math.max(-11, Math.min(11, S.tr + S.shift));
+    renderSheet();
+    S.sess = []; S.shift = 0;
+    $('#vapply').hidden = true;
+    $('#vmsg').textContent = 'Tom aplicado. Cante de novo para conferir.';
+  }
+
+  function updateWarn() {
+    const w = $('#warn');
+    w.hidden = !(S.listen && S.voice);
+    w.textContent = 'Com Acordes e Voz juntos o microfone mistura violão e voz. Use fone com microfone perto da boca.';
+    $('#voice').hidden = !S.voice;
+  }
+
+  /* ---- eventos ---- */
+  function init() {
+    $('#go').onclick = () => search($('#q').value);
+    $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') search($('#q').value); });
+    $('#img').onchange = (e) => { const f = e.target.files[0]; if (f) fromImage(f); e.target.value = ''; };
+    $('#cfg').onclick = () => {
+      const v = prompt('URL da função de busca (Supabase Edge Function "cifra"):', LS.get('cl_api', DEFAULT_API));
+      if (v !== null) { LS.set('cl_api', v.trim()); toast('Salvo.'); }
+    };
+    $('#back').onclick = () => { stopLive(); show('home'); };
+    $('#trm').onclick = () => { S.tr = Math.max(-11, S.tr - 1); renderSheet(); };
+    $('#trp').onclick = () => { S.tr = Math.min(11, S.tr + 1); renderSheet(); };
+    $('#fm').onclick = () => { S.fs = Math.max(10, S.fs - 1); $('#sheet').style.fontSize = S.fs + 'px'; };
+    $('#fp').onclick = () => { S.fs = Math.min(32, S.fs + 1); $('#sheet').style.fontSize = S.fs + 'px'; };
+    $('#golive').onclick = startLive;
+    $('#exit').onclick = stopLive;
+    $('#speed').oninput = (e) => (S.speed = +e.target.value);
+    $('#tScroll').onclick = () => { S.scroll = !S.scroll; chip('#tScroll', S.scroll); if (S.scroll) { y = $('#sheet').scrollTop; tPrev = performance.now(); } };
+    $('#tChords').onclick = async () => {
+      if (!S.listen && !(await startAudio())) return;
+      S.listen = !S.listen; chip('#tChords', S.listen); updateWarn(); maybeStopAudio();
+    };
+    $('#tVoice').onclick = async () => {
+      if (!S.voice && !(await startAudio())) return;
+      if (S.voice) scoreSummary();
+      S.voice = !S.voice; chip('#tVoice', S.voice); S.pitchHist = []; updateWarn(); maybeStopAudio();
+      if (S.voice) resetVoiceSession();
+    };
+    // diagrama do acorde
+    $('#cclose').onclick = closeChord;
+    $('#cdlg').addEventListener('click', (e) => { if (e.target.id === 'cdlg') closeChord(); });
+    $('#cprev').onclick = () => { const d = S.dlg; d.v = (d.v + d.shapes.length - 1) % d.shapes.length; renderChordDialog(); };
+    $('#cnext').onclick = () => { const d = S.dlg; d.v = (d.v + 1) % d.shapes.length; renderChordDialog(); };
+    $('#cmark').onclick = () => { const i = S.dlg.i; closeChord(); setPos(i, true); };
+    $('#cur').onclick = () => { if (S.follow.pos >= 0) openChord(S.follow.pos); };
+    $('#nxt').onclick = () => { if (S.nextIdx >= 0) openChord(S.nextIdx); };
+    // extras da voz
+    S.tol = LS.get('cl_tol', 20); $('#vtol').value = String(S.tol);
+    S.range = LS.get('cl_range', null); showRange();
+    $('#vtol').onchange = (e) => { S.tol = +e.target.value; LS.set('cl_tol', S.tol); };
+    $('#vplay').onclick = playTarget;
+    $('#vton').onclick = playTonic;
+    $('#vpts').onclick = () => openScore(false);
+    $('#sclose').onclick = closeScore; $('#sclose2').onclick = closeScore;
+    $('#sreset').onclick = () => { resetVoiceSession(); closeScore(); toast('Pontuação zerada.'); };
+    $('#sdlg').addEventListener('click', (e) => { if (e.target.id === 'sdlg') closeScore(); });
+    $('#vmore').onclick = () => { const x = $('#vextra'); x.hidden = !x.hidden; };
+    $('#vlo').onclick = () => startCapture('lo');
+    $('#vhi').onclick = () => startCapture('hi');
+    $('#vtone').onclick = suggestTone;
+    $('#vapply').onclick = applyTone;
+    $('#wipe').onclick = () => {
+      if (!confirm('Apagar cifras recentes, alcance de voz e preferências deste aparelho?')) return;
+      ['cl_recent', 'cl_range', 'cl_tol'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* ok */ } });
+      S.range = null; S.tol = 20; $('#vtol').value = '20'; showRange(); renderRecent(); toast('Dados apagados.');
+    };
+    renderRecent();
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  if (/[?&]debug\b/.test(location.search)) root.__cl = { S, paintPos, setPos };
+  init();
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://wdulvdrilcamsdcnyjfu.supabase.co https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Cifra Live</title>
+<style>
+:root{--bg:#0f1115;--fg:#e8eaf0;--mut:#8b93a7;--card:#191c23;--acc:#ff9f1c;--ok:#3ddc84;--mid:#ffd166;--bad:#ff5c5c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+[hidden]{display:none!important}
+.screen{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;overflow:hidden}
+.screen>*{flex-shrink:0}
+#sheet{flex:1 1 auto!important;min-height:0}
+.bar{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid #222733}
+.bar h1{font-size:20px;margin:0;flex:1}
+.ttl{flex:1;min-width:0;display:flex;flex-direction:column}
+.ttl b,.ttl small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl small{color:var(--mut)}
+.pad{padding:14px;overflow:auto}
+.row{display:flex;gap:8px;margin-bottom:10px}
+input[type=search]{flex:1;min-width:0;background:var(--card);border:1px solid #2a3040;color:var(--fg);border-radius:12px;padding:12px 14px;font-size:16px}
+.btn,.ib,.chip{border:0;border-radius:12px;background:var(--card);color:var(--fg);font-size:16px;padding:12px 16px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.btn.pri{background:var(--acc);color:#1b1200;font-weight:700}
+.btn.sm{padding:8px 14px;min-height:40px}
+.ib{padding:8px 14px;min-width:44px}
+.about{margin-top:26px;color:var(--mut);font-size:14px}
+.about summary{cursor:pointer;padding:8px 0}
+.about p{margin:6px 0}
+.muted{color:var(--mut)}.err{color:var(--bad)}.ok{color:var(--ok)}.mid{color:var(--mid)}.bad{color:var(--bad)}
+.list{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.item{width:100%;text-align:left;background:var(--card);border:0;border-radius:12px;color:var(--fg);padding:12px 14px;display:flex;flex-direction:column;gap:2px;font-size:16px}
+.item small{color:var(--mut)}
+h2{font-size:14px;color:var(--mut);margin:22px 0 4px;text-transform:uppercase;letter-spacing:.06em}
+.tools{display:flex;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid #222733}
+.sp{flex:1}
+#sheet{flex:1;overflow:auto;position:relative;padding:12px 14px 12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;-webkit-overflow-scrolling:touch}
+.ln{white-space:pre;min-height:1.4em}
+.ln.cl{color:var(--acc);font-weight:700}
+.ch{color:var(--acc);font-weight:700;border-radius:6px;cursor:pointer}
+.ch.next{background:rgba(255,159,28,.14);box-shadow:0 0 0 2px rgba(255,159,28,.5);color:var(--acc)}
+#cmatch{height:6px;width:96px;border-radius:3px;background:#2a3040;margin-top:6px;overflow:hidden}
+#cmatchbar{display:block;height:100%;width:0;background:var(--ok);transition:width .1s,background .1s}
+#chint{width:100%;font-size:13px;min-height:1.2em}
+.ch.on{background:var(--acc);color:#1b1200;box-shadow:0 0 0 3px var(--acc)}
+#hud{padding:8px 14px;border-bottom:1px solid #222733;background:#12151b}
+.chordbox{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
+.big{font-size:44px;font-weight:800;line-height:1.05;color:var(--acc)}
+.big.dim{color:var(--mut);font-size:30px}
+small{color:var(--mut)}
+#voice{flex:1 1 100%;min-width:0}
+#vnote{font-size:30px;color:var(--fg)}
+#vbar{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--bad),var(--mid) 30%,var(--ok) 42%,var(--ok) 58%,var(--mid) 70%,var(--bad));margin:6px 0}
+#vneedle{position:absolute;top:-4px;left:50%;width:4px;height:20px;border-radius:2px;background:#fff;transform:translateX(-50%);transition:left .08s}
+#ctl{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px max(10px,env(safe-area-inset-bottom));border-top:1px solid #222733;background:#12151b}
+.chip.on{background:var(--acc);color:#1b1200;font-weight:700}
+#speed{flex:1;min-width:90px}
+#warn{width:100%;margin:0;font-size:13px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#2a3040;padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+body.live #sheet{font-size:20px}
+#hud{max-height:46vh;overflow:auto}
+#sheet::after{content:"";display:block;height:45vh}
+body.live .big{font-size:34px}
+body.live .big.dim{font-size:26px}
+body.live #vnote{font-size:26px}
+#vtrail{display:block;width:100%;height:76px;background:#0f1115;border-radius:8px;margin:6px 0}
+.vrow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:4px 0}
+.chip.sm{min-height:36px;padding:6px 12px;font-size:14px}
+#vextra{margin-top:6px;padding:8px;background:#191c23;border-radius:10px}
+#vextra select{background:#0f1115;color:var(--fg);border:1px solid #2a3040;border-radius:8px;padding:6px 8px;font-size:14px}
+#vmsg{font-size:13px;margin-top:4px}
+#cur,#nxt{cursor:pointer}
+#cdlg,#sdlg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+#vguide{font-size:18px;font-weight:700;margin:2px 0;min-height:24px}
+#sbig{font-size:64px;font-weight:800;text-align:center;line-height:1.1;margin-top:6px}
+#sgrade{text-align:center;font-size:18px;margin:2px 0 12px;color:var(--acc)}
+.mrow{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+.mrow span{width:112px;color:var(--mut)}.mrow b{width:44px;text-align:right}
+.mbar{flex:1;height:10px;background:#0f1115;border-radius:6px;overflow:hidden}.mbar i{display:block;height:100%}
+#sinfo{white-space:pre-line;font-size:14px;margin:12px 0}
+.cbox{width:100%;max-width:440px;max-height:92vh;overflow:auto;background:#191c23;border-radius:18px 18px 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom))}
+.chead{display:flex;align-items:center;justify-content:space-between}
+.chead b{font-size:30px;color:var(--acc)}
+#cdraw{width:min(60vw,220px);margin:6px auto}
+.crow{display:flex;align-items:center;justify-content:center;gap:12px;margin:2px 0 8px}
+#cinfo{white-space:pre-line;font-size:14px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<div id="home" class="screen">
+  <header class="bar"><h1>🎸 Cifra Live</h1><button id="cfg" class="ib" aria-label="Configurar">⚙</button></header>
+  <div class="pad">
+    <div class="row">
+      <input id="q" type="search" placeholder="Nome da música ou link do Cifra Club" autocomplete="off" enterkeyhint="search">
+      <button id="go" class="btn pri">Buscar</button>
+    </div>
+    <label class="btn" style="width:100%">📷 Enviar print<input id="img" type="file" accept="image/*" hidden></label>
+    <p id="status" class="muted"></p>
+    <ul id="results" class="list"></ul>
+    <h2>Recentes</h2>
+    <ul id="recent" class="list"></ul>
+    <details class="about">
+      <summary>Sobre e privacidade</summary>
+      <p>O áudio do microfone é analisado só no seu aparelho: não é gravado nem enviado.</p>
+      <p>Ao buscar, o nome ou link que você digitou vai para a função de busca (Supabase), que consulta o Cifra Club. Prints são lidos no aparelho; o leitor e o idioma são baixados de um CDN na primeira vez.</p>
+      <p>As cifras em "Recentes", seu alcance de voz e suas preferências ficam só neste aparelho.</p>
+      <p>As cifras pertencem ao Cifra Club e aos autores; use para estudo pessoal. App independente, sem vínculo com o Cifra Club.</p>
+      <button id="wipe" class="btn sm">Apagar dados deste aparelho</button>
+    </details>
+  </div>
+</div>
+
+<div id="song" class="screen" hidden>
+  <header class="bar">
+    <button id="back" class="ib" aria-label="Voltar">←</button>
+    <div class="ttl"><b id="stitle"></b><small id="sartist"></small></div>
+    <button id="golive" class="btn pri sm">● Live</button>
+  </header>
+  <div id="tools" class="tools">
+    <span class="muted">Tom</span> <b id="keyl"></b>
+    <button id="trm" class="ib">−</button><button id="trp" class="ib">+</button>
+    <span class="sp"></span>
+    <button id="fm" class="ib">A−</button><button id="fp" class="ib">A+</button>
+  </div>
+  <div id="hud" hidden>
+    <div class="chordbox">
+      <div><small>Agora</small><div id="cur" class="big">–</div><div id="cmatch" aria-label="Reconhecimento do acorde"><i id="cmatchbar"></i></div></div>
+      <div><small>Próximo</small><div id="nxt" class="big dim">–</div></div>
+      <div id="chint" class="muted"></div>
+      <div id="voice" hidden>
+        <small>Sua voz</small>
+        <div id="vnote" class="big">–</div>
+        <div id="vbar"><i id="vneedle"></i></div>
+        <div id="vtag" class="muted">Cante…</div>
+        <div id="vguide"></div>
+        <small id="vtarget"></small>
+        <canvas id="vtrail" aria-label="Trilha da sua afinação"></canvas>
+        <div class="vrow"><button id="vplay" class="chip sm">🔊 Nota alvo</button><button id="vton" class="chip sm">🔊 Tônica</button><button id="vpts" class="chip sm">🏆 Pontuação</button></div>
+        <div class="vrow"><span id="vscore" class="muted">Assertividade: –</span><button id="vmore" class="chip sm">⚙ Voz</button></div>
+        <div id="vextra" hidden>
+          <div class="vrow"><label class="muted">Tolerância
+            <select id="vtol"><option value="30">Iniciante ±30¢</option><option value="20">Normal ±20¢</option><option value="10">Afiado ±10¢</option></select></label></div>
+          <div class="vrow"><button id="vlo" class="chip sm">Medir grave</button><button id="vhi" class="chip sm">Medir agudo</button><span id="vrange" class="muted"></span></div>
+          <div class="vrow"><button id="vtone" class="chip sm">Sugerir tom</button><button id="vapply" class="chip sm" hidden>Aplicar</button></div>
+          <div id="vmsg" class="muted"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="sheet"></div>
+  <div id="ctl" hidden>
+    <button id="tScroll" class="chip">Rolar</button>
+    <button id="tChords" class="chip">Acordes</button>
+    <button id="tVoice" class="chip">Voz</button>
+    <input id="speed" type="range" min="5" max="120" value="30" aria-label="Velocidade">
+    <button id="exit" class="chip">Sair</button>
+    <p id="warn" class="muted" hidden></p>
+  </div>
+</div>
+<div id="cdlg" hidden>
+  <div class="cbox" role="dialog" aria-label="Diagrama do acorde">
+    <div class="chead"><b id="cname"></b><button id="cclose" class="ib" aria-label="Fechar">✕</button></div>
+    <div id="cdraw"></div>
+    <div class="crow"><button id="cprev" class="chip">‹</button><span id="cvar" class="muted"></span><button id="cnext" class="chip">›</button></div>
+    <div id="cinfo" class="muted"></div>
+    <button id="cmark" class="btn pri" style="width:100%">Marcar posição aqui</button>
+  </div>
+</div>
+<div id="sdlg" hidden>
+  <div class="cbox" role="dialog" aria-label="Pontuação">
+    <div class="chead"><b>Pontuação</b><button id="sclose" class="ib" aria-label="Fechar">✕</button></div>
+    <div id="sbig">–</div><div id="sgrade"></div>
+    <div id="smeters"></div>
+    <div id="sinfo" class="muted"></div>
+    <div class="vrow"><button id="sreset" class="btn" style="flex:1">Zerar e cantar de novo</button><button id="sclose2" class="btn pri" style="flex:1">Fechar</button></div>
+  </div>
+</div>
+<div id="toast"></div>
+<script>
+//APP_JS
+</script>
+</body>
+</html>
