@@ -1034,8 +1034,8 @@
 
   /* ---- tocar a tablatura: sintetiza as notas na ordem e leva o cursor junto ---- */
   const TAB_SPD = [0.5, 0.75, 1, 1.25];
-  const IC_PLAY = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>';
-  const IC_STOP = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/></svg>';
+  const IC_PLAY = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="lb">Tocar</span>';
+  const IC_STOP = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/></svg><span class="lb">Parar</span>';
   function outCtx() {
     const AC = root.AudioContext || root.webkitAudioContext;
     const ctx = (S.audio && S.audio.ctx) || S.out || (S.out = new AC());
@@ -1752,8 +1752,8 @@
       mixCheck();
     };
     S.tab.spd = Math.max(0, Math.min(TAB_SPD.length - 1, LS.get('cl_tabspd', 2)));
-    $('#tSpd').textContent = TAB_SPD[S.tab.spd] + '×';
-    $('#tSpd').onclick = () => { S.tab.spd = (S.tab.spd + 1) % TAB_SPD.length; LS.set('cl_tabspd', S.tab.spd); $('#tSpd').textContent = TAB_SPD[S.tab.spd] + '×'; };
+    $('#tSpdV').textContent = TAB_SPD[S.tab.spd] + '×';
+    $('#tSpd').onclick = () => { S.tab.spd = (S.tab.spd + 1) % TAB_SPD.length; LS.set('cl_tabspd', S.tab.spd); $('#tSpdV').textContent = TAB_SPD[S.tab.spd] + '×'; };
     $('#tPlay').onclick = () => { if (S.tab.playing) tabStopPlay(false); else tabStartPlay(); };
     $('#tVoice').onclick = async () => {
       if (!S.voice && !(await startAudio())) return;
