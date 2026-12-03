@@ -109,6 +109,9 @@ small{color:var(--mut);font:600 var(--t1)/1 var(--f-display);letter-spacing:.14e
 #vneedle{position:absolute;top:-5px;left:50%;width:3px;height:22px;margin-left:-1.5px;border-radius:1px;background:var(--fg);transition:transform .1s linear}
 #ctl{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px max(6px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--raised)}
 .chip.on{background:var(--acc);border-color:var(--acc);color:var(--ink);font-weight:800}
+body.fs #song>.bar{display:none}
+body.fs #hud{padding-top:max(8px,env(safe-area-inset-top))}
+body.fs #sheet{padding-top:8px}
 #speed{flex:1 1 100%;min-width:90px;accent-color:var(--acc)}
 #ctl .chip{flex:1 1 0;min-width:0;padding:4px 0 3px;min-height:48px;flex-direction:column;gap:3px}
 #ctl .lb{font:600 8.5px/1 var(--f-display);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
@@ -278,6 +281,7 @@ body.letra #hud{max-height:40vh}
     <button id="tMix" class="chip" aria-label="Misto: acordes e tablaturas" title="Misto"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span class="lb">Misto</span></button>
     <button id="tPlay" class="chip" aria-label="Tocar tab" title="Tocar tab" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="lb">Tocar</span></button>
     <button id="tSpd" class="chip" aria-label="Velocidade da tab" title="Velocidade" hidden><b id="tSpdV">1×</b><span class="lb">Veloc.</span></button>
+    <button id="tFs" class="chip" aria-label="Tela cheia" title="Tela cheia"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lb">Tela</span></button>
     <button id="exit" class="chip" aria-label="Sair do modo ao vivo" title="Sair"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="lb">Sair</span></button>
     <input id="speed" type="range" min="5" max="120" value="30" aria-label="Velocidade da rolagem" hidden>
     <p id="warn" class="muted" hidden></p>
@@ -1256,6 +1260,15 @@ body.letra #hud{max-height:40vh}
   /* ---- modo live ---- */
   function chip(id, on) { $(id).classList.toggle('on', !!on); }
 
+  // Tela cheia: esconde o cabeçalho da cifra (e usa a Fullscreen API onde o navegador tem; no iPhone só o modo do app)
+  function setFs(on) {
+    document.body.classList.toggle('fs', on); chip('#tFs', on);
+    const d = document, el = d.documentElement;
+    try {
+      if (on && !d.fullscreenElement && el.requestFullscreen) { S.fsApi = true; el.requestFullscreen({ navigationUI: 'hide' }).catch(() => { S.fsApi = false; }); }
+      else if (!on && d.fullscreenElement && d.exitFullscreen) d.exitFullscreen().catch(() => {});
+    } catch (e) { /* sem Fullscreen API */ }
+  }
   function startLive() {
     S.live = true;
     document.body.classList.add('live');
@@ -1263,6 +1276,7 @@ body.letra #hud{max-height:40vh}
     lockScreen(); scrollLoop();
   }
   function stopLive() {
+    setFs(false);
     cancelCal(); stopLyrics(); chip('#tLyrics', false); setLetra(false);
     if (S.voice) scoreSummary();
     closeChord();
@@ -2058,6 +2072,8 @@ body.letra #hud{max-height:40vh}
     $('#fm').onclick = () => { S.fs = Math.max(10, S.fs - 1); $('#sheet').style.fontSize = S.fs + 'px'; };
     $('#fp').onclick = () => { S.fs = Math.min(32, S.fs + 1); $('#sheet').style.fontSize = S.fs + 'px'; };
     $('#golive').onclick = startLive;
+    $('#tFs').onclick = () => setFs(!document.body.classList.contains('fs'));
+    document.addEventListener('fullscreenchange', () => { if (S.fsApi && !document.fullscreenElement) { S.fsApi = false; document.body.classList.remove('fs'); chip('#tFs', false); } });
     $('#exit').onclick = stopLive;
     $('#speed').oninput = (e) => (S.speed = +e.target.value);
     $('#tScroll').onclick = () => { S.scroll = !S.scroll; chip('#tScroll', S.scroll); $('#speed').hidden = !S.scroll; if (S.scroll) { y = $('#sheet').scrollTop; tPrev = performance.now(); } };
