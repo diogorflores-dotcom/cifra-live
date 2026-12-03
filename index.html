@@ -121,9 +121,7 @@ body.letra #hud{max-height:40vh}
 #toprow{width:100%;display:flex;flex-wrap:nowrap;align-items:flex-end;gap:calc(var(--u)*2)}
 .tc{flex:1 1 0;min-width:0}
 .tc .big{white-space:nowrap;overflow:hidden;text-overflow:clip}
-.mini{flex:0 0 60px;cursor:pointer;line-height:0;text-align:center}
-.mfret{display:block;margin-top:2px;font:600 12px/1.1 var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
-.mfret.hi{font-size:16px;font-weight:800;color:var(--acc)}
+.mini{flex:0 0 72px;cursor:pointer;line-height:0;text-align:center}
 .mini.dim{opacity:.6}
 .mini svg{width:100%;height:auto}
 .mini .mq{display:block;text-align:center;color:var(--mut);font-size:var(--t4);line-height:1.6}
@@ -951,11 +949,6 @@ body.letra #hud{max-height:40vh}
     const shapes = chordShapes(name);
     if (!shapes.length) { const q = document.createElement('span'); q.className = 'mq'; q.textContent = '?'; box.append(q); return; }
     box.append(drawChord(shapes[0], true));
-    const base = chordBase(shapes[0]);
-    const cap = document.createElement('span');
-    cap.className = 'mfret' + (base > 1 ? ' hi' : '');
-    cap.textContent = base > 1 ? base + 'ª casa' : 'casa 1';
-    box.append(cap);
   }
 
   /* ---- diagrama do acorde ---- */
@@ -974,7 +967,7 @@ body.letra #hud{max-height:40vh}
     return maxF <= 5 ? 1 : Math.min.apply(null, pressed);
   }
   function drawChord(shape, mini) {
-    const W = 170, H = mini ? 196 : 222, x0 = 36, dx = 20, y0 = 44, dy = 30, rows = 5;
+    const x0 = mini ? 58 : 36, W = x0 + 5 * 20 + 14, H = mini ? 196 : 222, dx = 20, y0 = 44, dy = 30, rows = 5;
     const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': 'Diagrama do acorde' });
     const frets = shape.frets;
     const pressed = frets.filter((f) => f > 0);
@@ -985,7 +978,12 @@ body.letra #hud{max-height:40vh}
     // casas e cordas
     for (let r = 0; r <= rows; r++) svg.append(svgEl('line', { x1: sx(0), x2: sx(5), y1: y0 + r * dy, y2: y0 + r * dy, stroke: line, 'stroke-width': r === 0 && base === 1 ? 5 : 1.5 }));
     for (let i = 0; i < 6; i++) svg.append(svgEl('line', { x1: sx(i), x2: sx(i), y1: y0, y2: y0 + rows * dy, stroke: line, 'stroke-width': 1.5 }));
-    if (base > 1 && !mini) { svg.append(svgEl('text', { x: 2, y: y0 + dy / 2 + 2, fill: COL.acc, 'font-size': 24, 'font-weight': 700 }, base + 'ª')); svg.append(svgEl('text', { x: 2, y: y0 + dy / 2 + 18, fill: COL.mut, 'font-size': 11 }, 'casa')); }
+    // número da casa ao lado do esquema (casa da pestana, ou a mais baixa pressionada), grande para dar pra ler
+    const lblFret = shape.barre ? shape.barre.fret : pressed.length ? Math.min.apply(null, pressed) : 0;
+    if ((shape.barre || base > 1) && lblFret >= 2 && lblFret >= base && lblFret < base + rows) {
+      const fs = mini ? 54 : 26;
+      svg.append(svgEl('text', { x: 2, y: y0 + (lblFret - base + 0.5) * dy + fs * 0.34, fill: COL.acc, 'font-size': fs, 'font-weight': 800 }, lblFret + 'ª'));
+    }
     // pestana
     if (shape.barre && shape.barre.fret >= base && shape.barre.fret < base + rows) {
       const cy = y0 + (shape.barre.fret - base + 0.5) * dy;
