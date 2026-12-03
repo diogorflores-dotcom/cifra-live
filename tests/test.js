@@ -148,6 +148,31 @@ t('followStep avança na progressão e ignora ruído', () => {
 });
 
 
+t('followStep: acordes parecidos (E, E/G#, E/A, E/B) não travam antes do Am', () => {
+  const prog = ['F', 'E', 'E/G#', 'E/A', 'E/B', 'Am', 'Dm'];
+  const C = (n) => L.chromaFromSpectrum(guitarChord(n), SR, N).chroma;
+  const st = { pos: 1, cand: -1, votes: 0 };
+  for (let i = 0; i < 30; i++) L.followStep(st, prog, C('E'));
+  assert.strictEqual(st.pos, 1, 'andou sozinho ouvindo o mesmo acorde');
+  for (let i = 0; i < 4; i++) L.followStep(st, prog, C('Am'));
+  assert.strictEqual(st.pos, 5);
+  assert.ok(L.similarChords('E', 'E/G#'));
+  ['Am', 'F', 'G', 'Dm', 'Em', 'C'].forEach((x) => assert.ok(!L.similarChords('E', x), x));
+  assert.ok(!L.similarChords('C', 'Am') && !L.similarChords('A', 'Am'));
+});
+
+t('variação do acorde: uma posição, todos iguais e restaurar', () => {
+  const sh = L.chordShapes('E');
+  let s = L.setShape(null, 'E', 3, sh, 1, false);
+  assert.deepStrictEqual([L.pickShape(s, 'E', 3, sh), L.pickShape(s, 'E', 8, sh)], [1, 0]);
+  s = L.setShape(s, 'E', 3, sh, 1, true);
+  assert.deepStrictEqual([L.pickShape(s, 'E', 3, sh), L.pickShape(s, 'E', 8, sh)], [1, 1]);
+  s = L.setShape(s, 'E', 8, sh, 0, false);       // exceção: só este volta à original
+  assert.deepStrictEqual([L.pickShape(s, 'E', 3, sh), L.pickShape(s, 'E', 8, sh)], [1, 0]);
+  s = L.clearShape(s, 'E', 3, true);
+  assert.deepStrictEqual(s, { all: {}, at: {} });
+});
+
 // ---------- diagramas de acordes ----------
 t('chordShapes: toda forma só soa notas do acorde e inclui a fundamental', () => {
   const NAMES = L.SHARP;
