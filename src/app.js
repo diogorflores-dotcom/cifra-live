@@ -163,10 +163,28 @@
     return -1;
   }
 
+  // Acordes que soam quase iguais pelo microfone: mesmo acorde com outro baixo (E, E/G#, E/A) ou modelos quase idênticos.
+  const SIMILAR = 0.93;
+  function similarChords(a, b) {
+    const ca = parseChord(a), cb = parseChord(b);
+    if (!ca || !cb) return false;
+    if (ca.root === cb.root && ca.ext === cb.ext) return true;
+    const x = chordTemplate(a).v, y = chordTemplate(b).v;
+    let s = 0;
+    for (let i = 0; i < 12; i++) s += x[i] * y[i];
+    return s >= SIMILAR;
+  }
+  // Primeiro acorde depois de pos que soa claramente diferente do atual.
+  function nextContrast(chords, pos) {
+    for (let i = pos + 1; i < chords.length; i++) if (chordTemplate(chords[i]) && !similarChords(chords[pos], chords[i])) return i;
+    return -1;
+  }
+
   // Decide se o violão avançou. Segue a ORDEM da cifra:
   //  - normal: só o próximo acorde diferente pode virar o atual;
   //  - pulo (raro): o seguinte a ele só vale se o som for muito claro, durar ~1,5 s e nem o acorde atual
   //    nem o próximo estiverem soando (ou seja, as intermediárias realmente ficaram para trás);
+  //  - parecidos: se os próximos soam quase como o atual, o primeiro acorde diferente depois deles também pode virar o atual;
   //  - no começo (ainda sem posição): qualquer um dos primeiros acordes.
   // state: { pos, cand, votes, skip }
   function followStep(state, chords, chroma, opts) {
@@ -195,6 +213,15 @@
     const s1 = chordScore(chroma, chords[n1]);
 
     if (s1 >= minScore && s1 > cur + margin) { state.skip = 0; return vote(n1, need); }
+
+    // trecho de acordes parecidos (o microfone não separa): avança ao ouvir o primeiro diferente depois dele
+    if (similarChords(chords[state.pos], chords[n1])) {
+      const t = nextContrast(chords, state.pos);
+      if (t >= 0) {
+        const st = chordScore(chroma, chords[t]);
+        if (st >= minScore && st > cur + margin && st > s1 + margin) { state.skip = 0; return vote(t, need + 1); }
+      }
+    }
     state.cand = -1; state.votes = 0;
 
     const n2 = nextDistinct(chords, state.pos, n1);
@@ -280,6 +307,29 @@
       if (lo + s >= rlo && hi + s <= rhi && (best === null || Math.abs(s) < Math.abs(best))) best = s;
     }
     return best;
+  }
+
+  /* ---- variação escolhida para cada acorde ---- */
+  // store = { all: { nome: casas }, at: { posição: { n: nome, f: casas } } }. A escolha de uma posição vale mais que a geral.
+  const shapeId = (sh) => sh.frets.join(',');
+  function pickShape(store, name, i, shapes) {
+    const at = store && store.at && store.at[i];
+    const id = at && at.n === name ? at.f : store && store.all && store.all[name];
+    const v = shapes.findIndex((s) => shapeId(s) === id);
+    return v < 0 ? 0 : v;
+  }
+  function clearShape(store, name, i, every) {
+    const all = Object.assign({}, store && store.all), at = Object.assign({}, store && store.at);
+    if (every) { delete all[name]; Object.keys(at).forEach((k) => { if (at[k].n === name) delete at[k]; }); }
+    else delete at[i];
+    return { all, at };
+  }
+  // every = vale para todos os acordes iguais da música; senão, só para a posição i. v = 0 é a original.
+  function setShape(store, name, i, shapes, v, every) {
+    const s = clearShape(store, name, i, every);
+    if (every) { if (v > 0) s.all[name] = shapeId(shapes[v]); }
+    else if (v > 0 || s.all[name]) s.at[i] = { n: name, f: shapeId(shapes[v]) };
+    return s;
   }
 
   /* ---- diagramas de acordes (violão, afinação padrão E A D G B e; cordas da mais grave à mais aguda) ---- */
@@ -549,7 +599,7 @@
   const api = {
     nearestScaleNote, guidance, gradeOf, calibrateShift, normWords, wordEq, buildLyricIndex, lyricStep, noteIndex, parseChord, chordTones, transposeChord, freqToNote, detectPitch,
     lyricJump, isTabLine, tabRepeat, parseTabs, mixSegments, tabScore, tabStep, chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
-    pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality,
+    pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality, similarChords, pickShape, setShape, clearShape,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;
@@ -763,6 +813,7 @@
     stopLive();
     S.song = j; S.parsed = parseSong(j.text); S.tr = 0; S.mix.on = false; S.mix.k = 0; S.follow = { pos: -1, cand: -1, votes: 0 }; S.sess = []; S.ch = {}; S.hintN = 0; S.cs = { hit: 0, total: 0, recent: [], byPos: {} };
     S.key = estimateKey(S.parsed.chords);
+    S.shapes = LS.get('cl_shapes', {})[songKey()] || null;
     $('#stitle').textContent = j.title || 'Cifra';
     $('#sartist').textContent = j.artist || '';
     renderSheet(); show('song');
@@ -881,13 +932,15 @@
   function paintMini(sel, name, idx) {
     const box = $(sel); if (!box) return;
     box.dataset.i = idx;
-    if (box.dataset.name === String(name)) return;
-    box.dataset.name = String(name);
+    const shapes = name ? chordShapes(name) : [];
+    const v = shapes.length ? pickShape(songShapes(), name, idx, shapes) : 0;
+    const key = name + '|' + v;
+    if (box.dataset.name === key) return;
+    box.dataset.name = key;
     box.textContent = '';
     if (!name) return;
-    const shapes = chordShapes(name);
     if (!shapes.length) { const q = document.createElement('span'); q.className = 'mq'; q.textContent = '?'; box.append(q); return; }
-    box.append(drawChord(shapes[0], true));
+    box.append(drawChord(shapes[v], true));
   }
 
   /* ---- diagrama do acorde ---- */
@@ -938,6 +991,21 @@
     return svg;
   }
 
+  const songKey = () => (S.song && (S.song.url || S.song.title)) || '';
+  function songShapes() { return S.shapes || { all: {}, at: {} }; }
+  function saveShapes(store) {
+    S.shapes = store;
+    const m = LS.get('cl_shapes', {});
+    if (Object.keys(store.all).length || Object.keys(store.at).length) m[songKey()] = store; else delete m[songKey()];
+    LS.set('cl_shapes', m);
+    paintPos();
+  }
+  // Aplica a variação mostrada no pop-up, conforme a marca "todos iguais".
+  function applyShape() {
+    const d = S.dlg;
+    saveShapes(setShape(songShapes(), S.chords[d.i], d.i, d.shapes, d.v, $('#call').checked));
+    renderChordDialog();
+  }
   function renderChordDialog() {
     const d = S.dlg;
     const name = S.chords[d.i];
@@ -948,6 +1016,7 @@
     if (!d.shapes.length) {
       info.textContent = 'Não tenho diagrama para este acorde.';
       $('#cvar').textContent = ''; $('#cprev').hidden = $('#cnext').hidden = true;
+      $('#cvopt').hidden = true;
       return;
     }
     const sh = d.shapes[d.v];
@@ -960,10 +1029,16 @@
     info.textContent = t;
     $('#cvar').textContent = sh.label + '  (' + (d.v + 1) + '/' + d.shapes.length + ')';
     $('#cprev').hidden = $('#cnext').hidden = d.shapes.length < 2;
+    $('#cvopt').hidden = d.shapes.length < 2;
+    $('#calln').textContent = name;
+    const st = songShapes();
+    $('#crest').disabled = !(st.all[name] || (st.at[d.i] && st.at[d.i].n === name));
   }
 
   function openChord(i) {
-    S.dlg = { i, v: 0, shapes: chordShapes(S.chords[i]) };
+    const name = S.chords[i], shapes = chordShapes(name), st = songShapes();
+    S.dlg = { i, v: pickShape(st, name, i, shapes), shapes };
+    $('#call').checked = !!st.all[name] && !(st.at[i] && st.at[i].n === name);
     $('#cdlg').hidden = false;
     renderChordDialog();
   }
@@ -1235,7 +1310,7 @@
     const rel = S.follow.pos - base;
     M.fs.pos = rel >= 0 && rel < sub.length ? rel : -1;
     const before = M.fs.pos;
-    if (followStep(M.fs, sub, chroma) && M.fs.pos !== before) setPos(base + M.fs.pos, true);
+    if (followStep(M.fs, sub, chroma) && M.fs.pos !== before) { if (before >= 0) fillPassed(base + before, base + M.fs.pos); setPos(base + M.fs.pos, true); }
     return M.fs.pos >= 0;
   }
   // No último acorde do trecho, ouve se a tablatura seguinte começou (2 notas em ordem, cada uma com ataque novo).
@@ -1245,7 +1320,7 @@
     const base = seg.ci[0], rel = S.follow.pos - base;
     if (!(rel >= 0 && rel < seg.ci.length)) return;
     const cur = S.chords[S.follow.pos];
-    if (S.chords.slice(S.follow.pos + 1, base + seg.ci.length).some((c) => c !== cur && chordTemplate(c))) return;   // ainda há outros acordes
+    if (S.chords.slice(S.follow.pos + 1, base + seg.ci.length).some((c) => chordTemplate(c) && !similarChords(cur, c))) return;   // ainda há outros acordes
     const evs = T.ev.slice(T.bStart[nx.bi[0]], T.bEnd[nx.bi[nx.bi.length - 1]] + 1), pk = M.pk;
     if (pk.n && now - pk.at > 3500) { pk.i = -1; pk.n = 0; }
     const prev = pk.i, got = tabListen(A, now, pk, evs);
@@ -1273,7 +1348,7 @@
           if (mixFollow(r.chroma)) trackChord(r.chroma);
           else $('#chint').textContent = 'Toque o primeiro acorde deste trecho' + (mseg.name ? ' (' + mseg.name + ')' : '') + '.';
         } else {
-          if (followStep(S.follow, S.chords, r.chroma) && S.follow.pos !== before) setPos(S.follow.pos, true);
+          if (followStep(S.follow, S.chords, r.chroma) && S.follow.pos !== before) { fillPassed(before, S.follow.pos); setPos(S.follow.pos, true); }
           trackChord(r.chroma);
         }
       } else {
@@ -1292,6 +1367,12 @@
     updateGauges();
   }
 
+  // Acordes parecidos que ficaram para trás num avanço em bloco herdam a cor do acorde que estava soando.
+  function fillPassed(from, to) {
+    const src = S.ch[from];
+    if (!src) return;
+    for (let i = from + 1; i < to; i++) if (!S.ch[i] && similarChords(S.chords[from], S.chords[i])) S.ch[i] = { scores: src.scores.slice() };
+  }
   // Guarda o quanto o som bate com o acorde atual, mostra a barra e avisa se está soando outro acorde.
   function trackChord(chroma) {
     const pos = S.follow.pos;
@@ -1848,8 +1929,15 @@
     // diagrama do acorde
     $('#cclose').onclick = closeChord;
     $('#cdlg').addEventListener('click', (e) => { if (e.target.id === 'cdlg') closeChord(); });
-    $('#cprev').onclick = () => { const d = S.dlg; d.v = (d.v + d.shapes.length - 1) % d.shapes.length; renderChordDialog(); };
-    $('#cnext').onclick = () => { const d = S.dlg; d.v = (d.v + 1) % d.shapes.length; renderChordDialog(); };
+    $('#cprev').onclick = () => { const d = S.dlg; d.v = (d.v + d.shapes.length - 1) % d.shapes.length; applyShape(); };
+    $('#cnext').onclick = () => { const d = S.dlg; d.v = (d.v + 1) % d.shapes.length; applyShape(); };
+    $('#call').onchange = applyShape;
+    $('#crest').onclick = () => {
+      const d = S.dlg, name = S.chords[d.i], every = $('#call').checked;
+      saveShapes(clearShape(songShapes(), name, d.i, every));
+      d.v = pickShape(songShapes(), name, d.i, d.shapes); $('#call').checked = false;
+      renderChordDialog(); toast(every ? 'Todos os ' + name + ' voltaram ao original.' : 'Acorde restaurado.');
+    };
     $('#cmark').onclick = () => { const i = S.dlg.i; closeChord(); setPos(i, true); };
     $('#dCur').onclick = () => { if (S.follow.pos >= 0) openChord(S.follow.pos); };
     $('#dNxt').onclick = () => { if (S.nextIdx >= 0) openChord(S.nextIdx); };
@@ -1888,8 +1976,8 @@
     $('#vapply').onclick = applyTone;
     $('#wipe').onclick = () => {
       if (!confirm('Apagar cifras recentes, alcance de voz e preferências deste aparelho?')) return;
-      ['cl_recent', 'cl_range', 'cl_tol', 'cl_lyr_ok'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* ok */ } });
-      S.range = null; S.tol = 20; $('#vtol').value = '20'; showRange(); renderRecent(); toast('Dados apagados.');
+      ['cl_recent', 'cl_range', 'cl_tol', 'cl_lyr_ok', 'cl_shapes'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* ok */ } });
+      S.shapes = null; S.range = null; S.tol = 20; $('#vtol').value = '20'; showRange(); renderRecent(); toast('Dados apagados.');
     };
     $('#rfilt').oninput = renderRecent;
     $('#q').addEventListener('input', onType);

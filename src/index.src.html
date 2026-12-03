@@ -196,6 +196,11 @@ body.letra #hud{max-height:40vh}
 .chead b{font:800 var(--t5)/1 var(--f-display);letter-spacing:.04em;text-transform:uppercase;color:var(--acc)}
 #cdraw{width:min(60vw,220px);margin:6px auto}
 .crow{display:flex;align-items:center;justify-content:center;gap:12px;margin:2px 0 8px}
+#cvopt{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+#cvopt[hidden]{display:none}
+#cvopt label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:var(--t2);cursor:pointer}
+#cvopt input{width:22px;height:22px;margin:0;accent-color:var(--acc)}
+#crest:disabled{opacity:.4;cursor:default}
 #cinfo{white-space:pre-line;font-size:var(--t2);margin-bottom:12px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
@@ -301,6 +306,7 @@ body.letra #hud{max-height:40vh}
     <div class="chead"><b id="cname"></b><button id="cclose" class="ib" aria-label="Fechar">Fechar</button></div>
     <div id="cdraw"></div>
     <div class="crow"><button id="cprev" class="chip">‹</button><span id="cvar" class="muted"></span><button id="cnext" class="chip">›</button></div>
+    <div id="cvopt"><label><input type="checkbox" id="call"> Usar em todos os <b id="calln"></b> da música</label><button id="crest" class="chip sm">Restaurar original</button></div>
     <div id="cinfo" class="muted"></div>
     <button id="cmark" class="btn pri" style="width:100%">Marcar posição aqui</button>
   </div>
