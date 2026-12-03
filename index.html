@@ -97,7 +97,9 @@ small{color:var(--mut);font:600 var(--t1)/1 var(--f-display);letter-spacing:.14e
 #ctl{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px max(6px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--raised)}
 .chip.on{background:var(--acc);border-color:var(--acc);color:var(--ink);font-weight:800}
 #speed{flex:1 1 100%;min-width:90px;accent-color:var(--acc)}
-#ctl .chip{flex:1 1 0;min-width:0;padding:0;min-height:42px}
+#ctl .chip{flex:1 1 0;min-width:0;padding:4px 0 3px;min-height:48px;flex-direction:column;gap:3px}
+#ctl .lb{font:600 8.5px/1 var(--f-display);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+#tSpdV{font:700 15px/22px var(--f-display);letter-spacing:0}
 .ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #warn{width:100%;margin:0;font-size:var(--t1)}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:var(--r1);opacity:0;pointer-events:none;transition:opacity .2s var(--ease);max-width:90vw;text-align:center;font-weight:600}
@@ -254,15 +256,15 @@ body.letra #hud{max-height:40vh}
   </div>
   <div id="sheet"></div>
   <div id="ctl" hidden>
-    <button id="tScroll" class="chip" aria-label="Rolar" title="Rolar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button>
-    <button id="tChords" class="chip" aria-label="Acordes" title="Acordes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12M6 9h12M6 14h12M6 19h12M6 4v15M12 4v15M18 4v15"/><circle cx="9" cy="11.5" r="1.8" fill="currentColor"/><circle cx="15" cy="16.5" r="1.8" fill="currentColor"/></svg></button>
-    <button id="tVoice" class="chip" aria-label="Voz" title="Voz"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-    <button id="tLyrics" class="chip" aria-label="Letra" title="Letra"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 11h16M4 16h9"/><path d="M17 15v5M15 20h2" /></svg></button>
-    <button id="tTab" class="chip" aria-label="Tablatura" title="Tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 10h18M3 14h18M3 18h18"/><path d="M8 8l2 4M14 12l2 4" stroke-width="3"/></svg></button>
-    <button id="tMix" class="chip" aria-label="Misto: acordes e tablaturas" title="Misto"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
-    <button id="tPlay" class="chip" aria-label="Tocar tab" title="Tocar tab" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></button>
-    <button id="tSpd" class="chip" aria-label="Velocidade da tab" title="Velocidade" hidden>1×</button>
-    <button id="exit" class="chip" aria-label="Sair do modo ao vivo" title="Sair"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button id="tScroll" class="chip" aria-label="Rolar" title="Rolar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg><span class="lb">Rolar</span></button>
+    <button id="tChords" class="chip" aria-label="Acordes" title="Acordes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12M6 9h12M6 14h12M6 19h12M6 4v15M12 4v15M18 4v15"/><circle cx="9" cy="11.5" r="1.8" fill="currentColor"/><circle cx="15" cy="16.5" r="1.8" fill="currentColor"/></svg><span class="lb">Acordes</span></button>
+    <button id="tVoice" class="chip" aria-label="Voz" title="Voz"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="lb">Voz</span></button>
+    <button id="tLyrics" class="chip" aria-label="Letra" title="Letra"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 11h16M4 16h9"/><path d="M17 15v5M15 20h2" /></svg><span class="lb">Letra</span></button>
+    <button id="tTab" class="chip" aria-label="Tablatura" title="Tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 10h18M3 14h18M3 18h18"/><path d="M8 8l2 4M14 12l2 4" stroke-width="3"/></svg><span class="lb">Tab</span></button>
+    <button id="tMix" class="chip" aria-label="Misto: acordes e tablaturas" title="Misto"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span class="lb">Misto</span></button>
+    <button id="tPlay" class="chip" aria-label="Tocar tab" title="Tocar tab" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="lb">Tocar</span></button>
+    <button id="tSpd" class="chip" aria-label="Velocidade da tab" title="Velocidade" hidden><b id="tSpdV">1×</b><span class="lb">Veloc.</span></button>
+    <button id="exit" class="chip" aria-label="Sair do modo ao vivo" title="Sair"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="lb">Sair</span></button>
     <input id="speed" type="range" min="5" max="120" value="30" aria-label="Velocidade da rolagem" hidden>
     <p id="warn" class="muted" hidden></p>
   </div>
@@ -1330,8 +1332,8 @@ body.letra #hud{max-height:40vh}
 
   /* ---- tocar a tablatura: sintetiza as notas na ordem e leva o cursor junto ---- */
   const TAB_SPD = [0.5, 0.75, 1, 1.25];
-  const IC_PLAY = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>';
-  const IC_STOP = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/></svg>';
+  const IC_PLAY = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="lb">Tocar</span>';
+  const IC_STOP = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/></svg><span class="lb">Parar</span>';
   function outCtx() {
     const AC = root.AudioContext || root.webkitAudioContext;
     const ctx = (S.audio && S.audio.ctx) || S.out || (S.out = new AC());
@@ -2048,8 +2050,8 @@ body.letra #hud{max-height:40vh}
       mixCheck();
     };
     S.tab.spd = Math.max(0, Math.min(TAB_SPD.length - 1, LS.get('cl_tabspd', 2)));
-    $('#tSpd').textContent = TAB_SPD[S.tab.spd] + '×';
-    $('#tSpd').onclick = () => { S.tab.spd = (S.tab.spd + 1) % TAB_SPD.length; LS.set('cl_tabspd', S.tab.spd); $('#tSpd').textContent = TAB_SPD[S.tab.spd] + '×'; };
+    $('#tSpdV').textContent = TAB_SPD[S.tab.spd] + '×';
+    $('#tSpd').onclick = () => { S.tab.spd = (S.tab.spd + 1) % TAB_SPD.length; LS.set('cl_tabspd', S.tab.spd); $('#tSpdV').textContent = TAB_SPD[S.tab.spd] + '×'; };
     $('#tPlay').onclick = () => { if (S.tab.playing) tabStopPlay(false); else tabStartPlay(); };
     $('#tVoice').onclick = async () => {
       if (!S.voice && !(await startAudio())) return;
