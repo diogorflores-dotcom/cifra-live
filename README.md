@@ -29,6 +29,11 @@ acompanhamento dos acordes pelo microfone e medidor de afinação da voz.
 - A afinação compara com o semitom mais próximo, as notas do acorde atual e a tonalidade
   estimada; a melodia exata da música não existe na cifra.
 
+## Tablatura e modo Misto
+
+- **Tab**: lê as linhas de tablatura da cifra, acompanha as notas pelo microfone e respeita "(x4)" ao lado do bloco. "Tocar tab" toca o som esperado.
+- **Misto**: junta Acordes e Tab na ordem da música. Os cabeçalhos (`[Intro]`, `[Tab - Final]`...) e a posição dos blocos definem os trechos. Em trecho de acordes segue os acordes; no último acorde, ao ouvir as duas primeiras notas da tab seguinte, passa para a tab; ao fim da tab volta aos acordes do trecho seguinte. Tocar numa tab ou num acorde troca de trecho na hora.
+
 ## Voz: alvo, pontuação e som de referência
 - A nota cantada é comparada com a nota mais próxima **do tom da música** e o app diz para onde ir ("Alvo G4 → suba ~1 semitom").
 - **🔊 Nota alvo / 🔊 Tônica** tocam a nota de referência (o microfone fica mudo enquanto toca; prefira fone).

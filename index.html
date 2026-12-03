@@ -255,7 +255,7 @@ body.letra #hud{max-height:40vh}
     <button id="tChords" class="chip">Acordes</button>
     <button id="tVoice" class="chip">Voz</button>
     <button id="tLyrics" class="chip">Letra</button>
-    <button id="tTab" class="chip">Tab</button>
+    <button id="tTab" class="chip">Tab</button><button id="tMix" class="chip">Misto</button>
     <button id="tPlay" class="chip" hidden>Tocar tab</button><button id="tSpd" class="chip" hidden>1×</button>
     <input id="speed" type="range" min="5" max="120" value="30" aria-label="Velocidade">
     <button id="exit" class="chip">Sair</button>
@@ -776,6 +776,29 @@ body.letra #hud{max-height:40vh}
     }
     return blocks;
   }
+  // Modo misto: ordem da música em trechos. texts = texto de cada linha (null = linha com acordes), cis = índices dos acordes de cada
+  // linha, blocks = parseTabs. Os cabeçalhos "[Intro]", "[Tab - Final]" dão nome ao trecho. O acorde na linha logo acima de uma
+  // tablatura faz parte do trecho da tab. Devolve { segs:[{k:'ch'|'tab', ci:[...], bi:[...], name}], segOfChord, segOfBlock }.
+  function mixSegments(texts, cis, blocks) {
+    const blockAt = {}, segs = [], segOfChord = {}, segOfBlock = {};
+    blocks.forEach((b, bi) => { for (let l = b.start; l <= b.end; l++) blockAt[l] = bi; });
+    let head = '';
+    const seg = (k) => {
+      let s = segs[segs.length - 1];
+      if (!s || s.k !== k) { s = { k, ci: [], bi: [], name: head }; segs.push(s); }
+      return s;
+    };
+    for (let li = 0; li < texts.length; li++) {
+      const t = texts[li], m = t == null ? null : /^\s*\[(.+)\]\s*$/.exec(t);
+      if (m) head = m[1].trim();
+      if (blockAt[li] != null) { if (blocks[blockAt[li]].start === li) seg('tab').bi.push(blockAt[li]); continue; }
+      const c = cis[li]; if (!c || !c.length) continue;
+      const above = blockAt[li + 1] != null && blocks[blockAt[li + 1]].start === li + 1;
+      const sg = seg(above ? 'tab' : 'ch'); c.forEach((x) => sg.ci.push(x));
+    }
+    segs.forEach((s, k) => { s.ci.forEach((c) => { segOfChord[c] = k; }); s.bi.forEach((b) => { segOfBlock[b] = k; }); });
+    return { segs, segOfChord, segOfBlock };
+  }
   // 0..1: quantas das notas esperadas estão soando no espectro (db). 0 se a nota mais forte não é uma delas (nem harmônico).
   function tabScore(db, sr, fftSize, midis) {
     const binHz = sr / fftSize;
@@ -816,7 +839,7 @@ body.letra #hud{max-height:40vh}
 
   const api = {
     nearestScaleNote, guidance, gradeOf, calibrateShift, normWords, wordEq, buildLyricIndex, lyricStep, noteIndex, parseChord, chordTones, transposeChord, freqToNote, detectPitch,
-    lyricJump, isTabLine, tabRepeat, parseTabs, tabScore, tabStep, chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
+    lyricJump, isTabLine, tabRepeat, parseTabs, mixSegments, tabScore, tabStep, chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
     pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -845,6 +868,7 @@ body.letra #hud{max-height:40vh}
     tgt: null, mute: 0, out: null, cal: null,
     cs: { hit: 0, total: 0, recent: [], byPos: {} },
     lyr: null, lyrIdx: null,
+    mix: { on: false, k: 0, segs: [], segOfChord: {}, segOfBlock: {}, fs: { pos: -1, cand: -1, votes: 0, skip: 0 }, pk: { i: -1, n: 0, at: 0 } },
     tabs: [], tab: { on: false, st: { i: -1 }, rms: 0, ev: [], lock: 0, onsetAt: 0, playing: false, timer: null, spd: 2 },
   };
 
@@ -956,7 +980,7 @@ body.letra #hud{max-height:40vh}
   /* ---- cifra ---- */
   function openSong(j) {
     stopLive();
-    S.song = j; S.parsed = parseSong(j.text); S.tr = 0; S.follow = { pos: -1, cand: -1, votes: 0 }; S.sess = []; S.ch = {}; S.hintN = 0; S.cs = { hit: 0, total: 0, recent: [], byPos: {} };
+    S.song = j; S.parsed = parseSong(j.text); S.tr = 0; S.mix.on = false; S.mix.k = 0; S.follow = { pos: -1, cand: -1, votes: 0 }; S.sess = []; S.ch = {}; S.hintN = 0; S.cs = { hit: 0, total: 0, recent: [], byPos: {} };
     S.key = estimateKey(S.parsed.chords);
     $('#stitle').textContent = j.title || 'Cifra';
     $('#sartist').textContent = j.artist || '';
@@ -1027,6 +1051,11 @@ body.letra #hud{max-height:40vh}
     S.tab.bStart = []; S.tab.bEnd = [];
     S.tabs.forEach((b, bi) => { S.tab.bStart[bi] = S.tab.ev.length; b.events.forEach((e) => S.tab.ev.push({ bi, col: e.col, w: e.w, midis: e.midis, pcs: e.pcs })); S.tab.bEnd[bi] = S.tab.ev.length - 1; });
     S.tab.rnBi = -1; S.tab.rn = 1;
+    {   // ordem da música: trechos de acordes e de tablatura (modo misto)
+      const M = S.mix, mx = mixSegments(S.parsed.lines.map((L) => (L.segs.some((x) => x.c) ? null : L.segs.map((x) => x.v).join(''))), S.parsed.lines.map((_, li) => (colsAt[li] || []).map((c) => c.ci)), S.tabs);
+      M.segs = mx.segs; M.segOfChord = mx.segOfChord; M.segOfBlock = mx.segOfBlock;
+      if (M.k >= M.segs.length) M.k = Math.max(0, M.segs.length - 1);
+    }
     if (S.tab.st.i >= S.tab.ev.length) S.tab.st.i = -1;
     S.uniq = Array.from(new Set(S.chords));
     // primeiro acorde de cada linha de letra (para seguir pela fala)
@@ -1160,6 +1189,7 @@ body.letra #hud{max-height:40vh}
   function closeChord() { $('#cdlg').hidden = true; S.dlg = null; }
 
   function setPos(i, auto) {
+    mixOnPos(i);
     if (i < S.follow.pos) Object.keys(S.ch).forEach((k) => { if (+k >= i) delete S.ch[k]; });   // voltou: refaz a cor dali em diante
     S.follow.pos = i; S.follow.cand = -1; S.follow.votes = 0; S.hintN = 0;
     paintPos();
@@ -1187,7 +1217,7 @@ body.letra #hud{max-height:40vh}
     if (S.listen && !S.voice) scoreSummary();
     S.live = false; S.scroll = false; S.listen = false; S.voice = false;
     document.body.classList.remove('live');
-    ['#tScroll', '#tChords', '#tVoice', '#tTab'].forEach((x) => chip(x, false));
+    ['#tScroll', '#tChords', '#tVoice', '#tTab', '#tMix'].forEach((x) => chip(x, false)); S.mix.on = false;
     tabStopPlay(false); S.tab.on = false; $('#tPlay').hidden = $('#tSpd').hidden = true; tabMark(false);
     $('#tools').hidden = false; $('#golive').hidden = false; $('#hud').hidden = true; $('#ctl').hidden = true;
     $('#voice').hidden = true; $('#warn').hidden = true;
@@ -1257,17 +1287,28 @@ body.letra #hud{max-height:40vh}
     ['curEl', 'nxtEl'].forEach((k) => { if (T[k]) T[k].remove(); });
     if (!T.on) { if (hint) hint.hidden = true; return; }
     hint.hidden = false;
-    const i = T.st.i + 1, ev = T.ev[i];
-    if (!ev) { hint.textContent = 'Tablatura: fim. Toque em outro trecho da tab para recomeçar dali.'; return; }
-    const b = S.tabs[ev.bi]; if (!b.el) return;
+    const M = S.mix;
+    if (M.on && move !== false && T.ev[T.st.i + 1]) { const k = M.segOfBlock[T.ev[T.st.i + 1].bi]; if (k != null && k !== M.k) { M.k = k; mixReset(); } }
+    const mseg = M.on ? M.segs[M.k] : null;
     const mk = (k, cls) => { if (!T[k]) { T[k] = document.createElement('div'); T[k].className = cls; } return T[k]; };
+    const put = (el, e, b, cw) => { el.style.left = (e.col * cw - 2) + 'px'; el.style.width = (e.w * cw + 4) + 'px'; b.el.append(el); };
+    if (mseg && mseg.k === 'ch') {   // seguindo acordes: a tablatura que vem depois fica só marcada (sem rolar a tela)
+      const nx = M.segs[M.k + 1], tb = nx && nx.k === 'tab' ? nx : null;
+      T.st.i = tb ? T.bStart[tb.bi[0]] - 1 : T.ev.length - 1;
+      const e0 = tb ? T.ev[T.st.i + 1] : null, b0 = e0 && S.tabs[e0.bi];
+      if (e0 && b0.el) put(mk('curEl', 'tabcur'), e0, b0, tabCharW(b0.el));
+      hint.textContent = 'Misto · acordes' + (mseg.name ? ' (' + mseg.name + ')' : '') + (tb ? ' → depois a tablatura' + (tb.name ? ' "' + tb.name + '"' : '') : ' · sem mais tablatura');
+      return;
+    }
+    const i = T.st.i + 1, ev = T.ev[i];
+    if (!ev) { hint.textContent = M.on ? 'Misto: fim da cifra. Toque num acorde ou na tab para recomeçar dali.' : 'Tablatura: fim. Toque em outro trecho da tab para recomeçar dali.'; return; }
+    const b = S.tabs[ev.bi]; if (!b.el) return;
     const cw = tabCharW(b.el);
-    const put = (el, e) => { el.style.left = (e.col * cw - 2) + 'px'; el.style.width = (e.w * cw + 4) + 'px'; b.el.append(el); };
-    put(mk('curEl', 'tabcur'), ev);
+    put(mk('curEl', 'tabcur'), ev, b, cw);
     const nx = T.ev[i + 1];
-    if (nx && nx.bi === ev.bi) put(mk('nxtEl', 'tabnxt'), nx);
+    if (nx && nx.bi === ev.bi) put(mk('nxtEl', 'tabnxt'), nx, b, cw);
     const rp = b.rep > 1 ? ' · repetição ' + (T.rnBi === ev.bi ? T.rn : 1) + '/' + b.rep : '';
-    hint.textContent = 'Tablatura ' + (i + 1) + '/' + T.ev.length + rp + ' · toque: ' + ev.midis.map(midiName).join(' · ') + '  (toque na tab para mudar o ponto)';
+    hint.textContent = (M.on ? 'Misto · tablatura' + (mseg && mseg.name ? ' (' + mseg.name + ')' : '') + ' ' : 'Tablatura ') + (i + 1) + '/' + T.ev.length + rp + ' · toque: ' + ev.midis.map(midiName).join(' · ') + '  (toque na tab para mudar o ponto)';
     // acorde da cifra que está sobre esta coluna
     const cc = b.chordCols.filter((c) => c.col <= ev.col + 1).pop();
     if (cc && cc.ci !== S.follow.pos && move !== false) setPos(cc.ci, false);
@@ -1305,7 +1346,9 @@ body.letra #hud{max-height:40vh}
   }
   function tabPlayStep(i) {
     const T = S.tab, ev = T.ev[i];
-    if (!T.playing || !ev) { tabStopPlay(!!T.playing); return; }
+    if (!T.playing) { tabStopPlay(false); return; }
+    if (S.mix.on && (!ev || i > mixSegEnd())) { tabStopPlay(false); T.st.i = i - 1; mixNext(); return; }   // acabou o trecho da tab: volta aos acordes
+    if (!ev) { tabStopPlay(true); return; }
     T.st.i = i - 1; tabMark(true);                       // o cursor mostra o que está soando
     const ctx = outCtx(), t = ctx.currentTime + 0.02;
     ev.midis.forEach((m, k) => tabPluck(ctx, m, t + k * 0.014, 0.3 / Math.sqrt(ev.midis.length)));
@@ -1325,7 +1368,9 @@ body.letra #hud{max-height:40vh}
     const T = S.tab;
     if (!T.ev.length) return;
     T.playing = true; chip('#tPlay', true); $('#tPlay').textContent = 'Parar';
-    tabPlayStep(from != null ? from : T.st.i + 1 >= T.ev.length ? 0 : T.st.i + 1);
+    const i0 = from != null ? from : T.st.i + 1 >= T.ev.length ? 0 : T.st.i + 1;
+    if (S.mix.on) { const k = S.mix.segOfBlock[T.ev[i0].bi]; if (k != null && k !== S.mix.k) { S.mix.k = k; mixReset(); } }   // tocar = entrar no trecho da tab
+    tabPlayStep(i0);
   }
   function tabTap(bi, e) {
     if (!S.tab.on) return;
@@ -1338,8 +1383,9 @@ body.letra #hud{max-height:40vh}
     S.tab.st.i = best - 1; S.tab.rms = 0; S.tab.rnBi = -1; tabMark(true);
     if (was) tabStartPlay(best);
   }
-  function tabTick(A, now) {
-    const T = S.tab; if (!T.on || !T.ev.length) return;
+  // Escuta o microfone: devolve o índice (em events) do evento de tab reconhecido, ou null.
+  function tabListen(A, now, st, events) {
+    const T = S.tab;
     A.an.getFloatFrequencyData(A.spec);
     A.an.getFloatTimeDomainData(A.time);
     const n = 2048, t = A.time; let e = 0;
@@ -1347,8 +1393,76 @@ body.letra #hud{max-height:40vh}
     const rms = Math.sqrt(e / n);
     if (now > T.lock && rms > T.rms * 1.3 && rms > 0.004) T.onsetAt = now;   // ataque novo (nota repetida precisa de um)
     T.rms = rms;
-    const got = tabStep(T.st, T.ev, A.spec, A.ctx.sampleRate, A.an.fftSize, now - (T.onsetAt || 0) < 350);
-    if (got != null) { T.onsetAt = 0; T.lock = now + 250; T.st.i = tabNextIdx(got) - 1; tabMark(true); }
+    return tabStep(st, events, A.spec, A.ctx.sampleRate, A.an.fftSize, now - (T.onsetAt || 0) < 350);
+  }
+  function tabTick(A, now) {
+    const T = S.tab; if (!T.on || !T.ev.length) return;
+    const got = tabListen(A, now, T.st, T.ev);
+    if (got != null) {
+      T.onsetAt = 0; T.lock = now + 250; T.st.i = tabNextIdx(got) - 1;
+      if (!mixAfterTab()) tabMark(true);
+    }
+  }
+
+  /* ---- modo misto: acordes e tablaturas na ordem da música ----
+     A cifra vira uma lista de trechos (mixSegments). Em trecho de acordes segue só os acordes dele; ao chegar no último acorde e
+     ouvir as duas primeiras notas da tab seguinte, passa para a tab; ao terminar a tab, volta aos acordes do trecho seguinte. */
+  const mixFresh = () => ({ fs: { pos: -1, cand: -1, votes: 0, skip: 0 }, pk: { i: -1, n: 0, at: 0 } });
+  function mixReset() { const f = mixFresh(); S.mix.fs = f.fs; S.mix.pk = f.pk; }
+  // marcou/foi para um acorde: acompanha o trecho dele
+  function mixOnPos(ci) {
+    const M = S.mix; if (!M.on) return;
+    const k = M.segOfChord[ci];
+    if (k == null || k === M.k) return;
+    M.k = k; mixReset();
+    if (M.segs[k].k === 'tab') S.tab.st.i = S.tab.bStart[M.segs[k].bi[0]] - 1;
+    tabMark(false);
+  }
+  function mixCheck() { if (S.mix.on && (!S.listen || !S.tab.on)) { S.mix.on = false; chip('#tMix', false); tabMark(false); } }
+  function mixSegEnd() { const sg = S.mix.segs[S.mix.k]; return sg && sg.k === 'tab' && sg.bi.length ? S.tab.bEnd[sg.bi[sg.bi.length - 1]] : -1; }
+  // Fim do trecho de tab? Então passa ao trecho seguinte. Devolve true se tratou (e já redesenhou).
+  function mixAfterTab() {
+    const M = S.mix; if (!M.on || S.tab.st.i < mixSegEnd()) return false;
+    mixNext(); return true;
+  }
+  function mixNext() {
+    const M = S.mix, T = S.tab, nx = M.segs[M.k + 1];
+    mixReset();
+    if (!nx) { T.st.i = T.ev.length - 1; tabMark(false); return; }
+    M.k++; T.rnBi = -1;
+    if (nx.k === 'tab') { T.st.i = T.bStart[nx.bi[0]] - 1; tabMark(true); return; }
+    tabMark(false);
+    const el = S.els[nx.ci[0]], sheet = $('#sheet');
+    if (el) sheet.scrollTo({ top: Math.max(0, el.parentElement.offsetTop - sheet.clientHeight * 0.3), behavior: SMOOTH });
+    paintPos();
+  }
+  // Seguir os acordes só dentro do trecho atual.
+  function mixFollow(chroma) {
+    const M = S.mix, seg = M.segs[M.k], base = seg.ci[0], sub = seg.ci.map((c) => S.chords[c]);
+    const rel = S.follow.pos - base;
+    M.fs.pos = rel >= 0 && rel < sub.length ? rel : -1;
+    const before = M.fs.pos;
+    if (followStep(M.fs, sub, chroma) && M.fs.pos !== before) setPos(base + M.fs.pos, true);
+    return M.fs.pos >= 0;
+  }
+  // No último acorde do trecho, ouve se a tablatura seguinte começou (2 notas em ordem, cada uma com ataque novo).
+  function mixPeek(A, now) {
+    const M = S.mix, T = S.tab, seg = M.segs[M.k], nx = M.segs[M.k + 1];
+    if (!seg || seg.k !== 'ch' || !nx || nx.k !== 'tab' || !T.ev.length) return;
+    const base = seg.ci[0], rel = S.follow.pos - base;
+    if (!(rel >= 0 && rel < seg.ci.length)) return;
+    const cur = S.chords[S.follow.pos];
+    if (S.chords.slice(S.follow.pos + 1, base + seg.ci.length).some((c) => c !== cur && chordTemplate(c))) return;   // ainda há outros acordes
+    const evs = T.ev.slice(T.bStart[nx.bi[0]], T.bEnd[nx.bi[nx.bi.length - 1]] + 1), pk = M.pk;
+    if (pk.n && now - pk.at > 3500) { pk.i = -1; pk.n = 0; }
+    const prev = pk.i, got = tabListen(A, now, pk, evs);
+    if (got == null) return;
+    if (now - (T.onsetAt || 0) >= 350) { pk.i = prev; return; }       // sem ataque novo: é o acorde ainda soando
+    T.onsetAt = 0; T.lock = now + 250; pk.n++; pk.at = now;
+    if (pk.n < 2) return;
+    const idx = T.bStart[nx.bi[0]] + got;
+    M.k++; mixReset(); T.rnBi = -1; T.st.i = tabNextIdx(idx) - 1;
+    tabMark(true);
   }
   function maybeStopAudio() { if (!S.listen && !S.voice && !S.tab.on) stopAudio(); }
 
@@ -1356,18 +1470,24 @@ body.letra #hud{max-height:40vh}
     const A = S.audio; if (!A) return;
     const muted = performance.now() < S.mute; // tocando o som de referência: não escutar
     if (muted) { S.pitchHist = []; if (S.voice) voiceFrame(null); return; }
-    if (S.listen && S.chords.length) {
+    const M = S.mix, mseg = M.on ? M.segs[M.k] : null, chPh = !mseg || mseg.k === 'ch';
+    if (S.listen && S.chords.length && chPh) {
       A.an.getFloatFrequencyData(A.spec);
       const r = chromaFromSpectrum(A.spec, A.ctx.sampleRate, A.an.fftSize);
       if (r.peakDb > -65) {
         const before = S.follow.pos;
-        if (followStep(S.follow, S.chords, r.chroma) && S.follow.pos !== before) setPos(S.follow.pos, true);
-        trackChord(r.chroma);
+        if (mseg) {
+          if (mixFollow(r.chroma)) trackChord(r.chroma);
+          else $('#chint').textContent = 'Toque o primeiro acorde deste trecho' + (mseg.name ? ' (' + mseg.name + ')' : '') + '.';
+        } else {
+          if (followStep(S.follow, S.chords, r.chroma) && S.follow.pos !== before) setPos(S.follow.pos, true);
+          trackChord(r.chroma);
+        }
       } else {
         $('#cmatchbar').style.transform = 'scaleX(0)';
       }
     }
-    tabTick(A, performance.now());
+    if (!mseg || mseg.k === 'tab') tabTick(A, performance.now()); else if (S.tab.on) mixPeek(A, performance.now());
     if (S.voice) {
       A.an.getFloatTimeDomainData(A.time);
       const p = detectPitch(A.time.subarray(A.time.length - 4096), A.ctx.sampleRate, 80, 1000, 0.15);
@@ -1891,6 +2011,25 @@ body.letra #hud{max-height:40vh}
       if (!S.listen && !(await startAudio())) return;
       if (S.listen) scoreSummary(); else S.cs = { hit: 0, total: 0, recent: [], byPos: {} };
       S.listen = !S.listen; chip('#tChords', S.listen); updateWarn(); maybeStopAudio();
+      mixCheck();
+    };
+    $('#tMix').onclick = async () => {
+      const M = S.mix;
+      if (M.on) {
+        M.on = false; chip('#tMix', false);
+        if (S.tab.on) await $('#tTab').onclick();
+        if (S.listen) await $('#tChords').onclick();
+        return;
+      }
+      if (!S.tab.ev.length) { toast('Não achei tablatura nesta cifra. O modo Misto é para cifras com acordes e tablaturas.'); return; }
+      if (!(await startAudio())) return;
+      if (!S.listen) { S.cs = { hit: 0, total: 0, recent: [], byPos: {} }; S.listen = true; chip('#tChords', true); updateWarn(); }
+      if (!S.tab.on) { S.tab.on = true; chip('#tTab', true); S.tab.rms = 0; S.tab.lock = 0; $('#tPlay').hidden = $('#tSpd').hidden = false; }
+      M.on = true; chip('#tMix', true); mixReset();
+      const p = S.follow.pos, k = p >= 0 ? M.segOfChord[p] : null;
+      M.k = k != null ? k : 0;
+      if (M.segs[M.k] && M.segs[M.k].k === 'tab') { S.tab.st.i = S.tab.bStart[M.segs[M.k].bi[0]] - 1; tabMark(true); } else tabMark(false);
+      toast('Modo misto: acordes e tablaturas na ordem da cifra.');
     };
     $('#tTab').onclick = async () => {
       if (!S.tab.ev.length) { toast('Não achei tablatura nesta cifra.'); return; }
@@ -1899,6 +2038,7 @@ body.letra #hud{max-height:40vh}
       S.tab.on = !S.tab.on; chip('#tTab', S.tab.on); S.tab.rms = 0; S.tab.lock = 0;
       $('#tPlay').hidden = $('#tSpd').hidden = !S.tab.on;
       tabMark(true); maybeStopAudio();
+      mixCheck();
     };
     S.tab.spd = Math.max(0, Math.min(TAB_SPD.length - 1, LS.get('cl_tabspd', 2)));
     $('#tSpd').textContent = TAB_SPD[S.tab.spd] + '×';
