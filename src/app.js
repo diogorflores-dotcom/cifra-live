@@ -924,7 +924,7 @@
     if (S.voice) scoreSummary();
     closeChord();
     if (S.listen && !S.voice) scoreSummary();
-    S.live = false; S.scroll = false; S.listen = false; S.voice = false;
+    S.live = false; S.scroll = false; $('#speed').hidden = true; S.listen = false; S.voice = false;
     document.body.classList.remove('live');
     ['#tScroll', '#tChords', '#tVoice', '#tTab', '#tMix'].forEach((x) => chip(x, false)); S.mix.on = false;
     tabStopPlay(false); S.tab.on = false; $('#tPlay').hidden = $('#tSpd').hidden = true; tabMark(false);
@@ -1006,7 +1006,7 @@
       T.st.i = tb ? T.bStart[tb.bi[0]] - 1 : T.ev.length - 1;
       const e0 = tb ? T.ev[T.st.i + 1] : null, b0 = e0 && S.tabs[e0.bi];
       if (e0 && b0.el) put(mk('curEl', 'tabcur'), e0, b0, tabCharW(b0.el));
-      hint.textContent = 'Misto · acordes' + (mseg.name ? ' (' + mseg.name + ')' : '') + (tb ? ' → depois a tablatura' + (tb.name ? ' "' + tb.name + '"' : '') : ' · sem mais tablatura');
+      hint.textContent = 'Misto · acordes' + (mseg.name ? ' (' + mseg.name + ')' : '') + (tb ? ' → tab' + (tb.name ? ' "' + tb.name + '"' : '') : '');
       return;
     }
     const i = T.st.i + 1, ev = T.ev[i];
@@ -1017,7 +1017,7 @@
     const nx = T.ev[i + 1];
     if (nx && nx.bi === ev.bi) put(mk('nxtEl', 'tabnxt'), nx, b, cw);
     const rp = b.rep > 1 ? ' · repetição ' + (T.rnBi === ev.bi ? T.rn : 1) + '/' + b.rep : '';
-    hint.textContent = (M.on ? 'Misto · tablatura' + (mseg && mseg.name ? ' (' + mseg.name + ')' : '') + ' ' : 'Tablatura ') + (i + 1) + '/' + T.ev.length + rp + ' · toque: ' + ev.midis.map(midiName).join(' · ') + '  (toque na tab para mudar o ponto)';
+    hint.textContent = (M.on ? 'Misto · tab' + (mseg && mseg.name ? ' (' + mseg.name + ')' : '') + ' ' : 'Tab ') + (i + 1) + '/' + T.ev.length + rp + ' · toque ' + ev.midis.map(midiName).join(' ');
     // acorde da cifra que está sobre esta coluna
     const cc = b.chordCols.filter((c) => c.col <= ev.col + 1).pop();
     if (cc && cc.ci !== S.follow.pos && move !== false) setPos(cc.ci, false);
@@ -1034,6 +1034,8 @@
 
   /* ---- tocar a tablatura: sintetiza as notas na ordem e leva o cursor junto ---- */
   const TAB_SPD = [0.5, 0.75, 1, 1.25];
+  const IC_PLAY = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>';
+  const IC_STOP = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/></svg>';
   function outCtx() {
     const AC = root.AudioContext || root.webkitAudioContext;
     const ctx = (S.audio && S.audio.ctx) || S.out || (S.out = new AC());
@@ -1069,14 +1071,14 @@
   function tabStopPlay(finished) {
     const T = S.tab;
     clearTimeout(T.timer); T.playing = false; T.timer = null;
-    chip('#tPlay', false); $('#tPlay').textContent = 'Tocar tab';
+    chip('#tPlay', false); $('#tPlay').innerHTML = IC_PLAY;
     S.mute = performance.now() + 300;
     if (finished) { T.st.i = T.ev.length - 1; T.rms = 0; tabMark(true); }
   }
   function tabStartPlay(from) {
     const T = S.tab;
     if (!T.ev.length) return;
-    T.playing = true; chip('#tPlay', true); $('#tPlay').textContent = 'Parar';
+    T.playing = true; chip('#tPlay', true); $('#tPlay').innerHTML = IC_STOP;
     const i0 = from != null ? from : T.st.i + 1 >= T.ev.length ? 0 : T.st.i + 1;
     if (S.mix.on) { const k = S.mix.segOfBlock[T.ev[i0].bi]; if (k != null && k !== S.mix.k) { S.mix.k = k; mixReset(); } }   // tocar = entrar no trecho da tab
     tabPlayStep(i0);
@@ -1715,7 +1717,7 @@
     $('#golive').onclick = startLive;
     $('#exit').onclick = stopLive;
     $('#speed').oninput = (e) => (S.speed = +e.target.value);
-    $('#tScroll').onclick = () => { S.scroll = !S.scroll; chip('#tScroll', S.scroll); if (S.scroll) { y = $('#sheet').scrollTop; tPrev = performance.now(); } };
+    $('#tScroll').onclick = () => { S.scroll = !S.scroll; chip('#tScroll', S.scroll); $('#speed').hidden = !S.scroll; if (S.scroll) { y = $('#sheet').scrollTop; tPrev = performance.now(); } };
     $('#tChords').onclick = async () => {
       if (!S.listen && !(await startAudio())) return;
       if (S.listen) scoreSummary(); else S.cs = { hit: 0, total: 0, recent: [], byPos: {} };

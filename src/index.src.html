@@ -80,9 +80,10 @@ h2{font:700 var(--t2) var(--f-display);color:var(--mut);margin:calc(var(--u)*6) 
 .ch.next{background:color-mix(in srgb,var(--acc) 14%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 50%,transparent);color:var(--acc)}
 .ch.on{background:var(--acc);color:var(--ink);box-shadow:0 0 0 3px var(--acc)}
 small{color:var(--mut);font:600 var(--t1)/1 var(--f-display);letter-spacing:.14em;text-transform:uppercase}
-#chint{width:100%;font-size:var(--t1);min-height:1.2em}
-#hud{padding:8px 14px;border-bottom:1px solid var(--line);background:var(--raised);max-height:46vh;overflow:auto}
-.chordbox{display:flex;gap:calc(var(--u)*4);align-items:flex-end;flex-wrap:wrap}
+#chint{width:100%;font-size:var(--t1)}
+#chint:empty{display:none}
+#hud{padding:6px 14px;border-bottom:1px solid var(--line);background:var(--raised);max-height:46vh;overflow:auto}
+.chordbox{display:flex;gap:4px calc(var(--u)*4);align-items:flex-end;flex-wrap:wrap}
 .big{font:800 var(--t6)/1 var(--f-display);letter-spacing:.02em;color:var(--acc)}
 .big.dim{color:var(--mut);font-size:var(--t5)}
 /* assinatura: medidores com escala de VU (tracinhos) */
@@ -93,9 +94,11 @@ small{color:var(--mut);font:600 var(--t1)/1 var(--f-display);letter-spacing:.14e
 #vbar{position:relative;height:12px;margin:10px 0 6px;border-radius:2px;background:linear-gradient(90deg,var(--bad),var(--mid) 30%,var(--ok) 42%,var(--ok) 58%,var(--mid) 70%,var(--bad))}
 #vbar::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--bg) calc(10% - 1px) 10%);opacity:.75}
 #vneedle{position:absolute;top:-5px;left:50%;width:3px;height:22px;margin-left:-1.5px;border-radius:1px;background:var(--fg);transition:transform .1s linear}
-#ctl{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:calc(var(--u)*2);padding:10px 14px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--raised)}
+#ctl{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px max(6px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--raised)}
 .chip.on{background:var(--acc);border-color:var(--acc);color:var(--ink);font-weight:800}
-#speed{flex:1;min-width:90px;accent-color:var(--acc)}
+#speed{flex:1 1 100%;min-width:90px;accent-color:var(--acc)}
+#ctl .chip{flex:1 1 0;min-width:0;padding:0;min-height:42px}
+.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #warn{width:100%;margin:0;font-size:var(--t1)}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:var(--r1);opacity:0;pointer-events:none;transition:opacity .2s var(--ease);max-width:90vw;text-align:center;font-weight:600}
 #toast.show{opacity:1}
@@ -121,7 +124,7 @@ body.letra .ln:empty{display:none}
 .tabblock{position:relative}
 .tabcur{position:absolute;top:0;bottom:0;border-radius:2px;pointer-events:none;background:color-mix(in srgb,var(--acc) 38%,transparent);box-shadow:0 0 0 1.5px var(--acc)}
 .tabnxt{position:absolute;top:0;bottom:0;border-radius:2px;pointer-events:none;background:color-mix(in srgb,var(--acc) 13%,transparent)}
-#thint{width:100%;font-size:var(--t1)}
+#thint{width:100%;font-size:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.letra #vcal,body.letra #vrowp,body.letra #vrows,body.letra #vextra,body.letra #vtarget,body.letra #vtag{display:none}
 body.letra #hud{max-height:40vh}
 .vrow{display:flex;align-items:center;flex-wrap:wrap;gap:calc(var(--u)*2);margin:4px 0}
@@ -251,14 +254,16 @@ body.letra #hud{max-height:40vh}
   </div>
   <div id="sheet"></div>
   <div id="ctl" hidden>
-    <button id="tScroll" class="chip">Rolar</button>
-    <button id="tChords" class="chip">Acordes</button>
-    <button id="tVoice" class="chip">Voz</button>
-    <button id="tLyrics" class="chip">Letra</button>
-    <button id="tTab" class="chip">Tab</button><button id="tMix" class="chip">Misto</button>
-    <button id="tPlay" class="chip" hidden>Tocar tab</button><button id="tSpd" class="chip" hidden>1×</button>
-    <input id="speed" type="range" min="5" max="120" value="30" aria-label="Velocidade">
-    <button id="exit" class="chip">Sair</button>
+    <button id="tScroll" class="chip" aria-label="Rolar" title="Rolar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button>
+    <button id="tChords" class="chip" aria-label="Acordes" title="Acordes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12M6 9h12M6 14h12M6 19h12M6 4v15M12 4v15M18 4v15"/><circle cx="9" cy="11.5" r="1.8" fill="currentColor"/><circle cx="15" cy="16.5" r="1.8" fill="currentColor"/></svg></button>
+    <button id="tVoice" class="chip" aria-label="Voz" title="Voz"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <button id="tLyrics" class="chip" aria-label="Letra" title="Letra"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 11h16M4 16h9"/><path d="M17 15v5M15 20h2" /></svg></button>
+    <button id="tTab" class="chip" aria-label="Tablatura" title="Tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 10h18M3 14h18M3 18h18"/><path d="M8 8l2 4M14 12l2 4" stroke-width="3"/></svg></button>
+    <button id="tMix" class="chip" aria-label="Misto: acordes e tablaturas" title="Misto"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
+    <button id="tPlay" class="chip" aria-label="Tocar tab" title="Tocar tab" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></button>
+    <button id="tSpd" class="chip" aria-label="Velocidade da tab" title="Velocidade" hidden>1×</button>
+    <button id="exit" class="chip" aria-label="Sair do modo ao vivo" title="Sair"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <input id="speed" type="range" min="5" max="120" value="30" aria-label="Velocidade da rolagem" hidden>
     <p id="warn" class="muted" hidden></p>
   </div>
 </div>
