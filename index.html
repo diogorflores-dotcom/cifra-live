@@ -734,7 +734,10 @@ body.letra #hud{max-height:40vh}
 
   /* ---- tablatura: lê os números das casas e acompanha o som, nota por nota ---- */
   const TAB_STD = { 6: [64, 59, 55, 50, 45, 40], 4: [43, 38, 33, 28] };   // do agudo para o grave
-  function isTabLine(t) { return /^\s*[a-gA-G][#b]?\s*\|[-\dxXhpbrs\/\\~()<>^.*|:\s]{6,}$/.test(t || ''); }
+  // "(x4)", "x4", "4x" ao lado da tablatura = repete aquele trecho 4 vezes
+  const TAB_REP = /(?<=[|\s])[(\[]?\s*(?:[xX]\s*(\d{1,2})|(\d{1,2})\s*[xX])\s*[)\]]?\s*$/;
+  function tabRepeat(t) { const m = TAB_REP.exec(t || ''); return m ? +(m[1] || m[2]) : 0; }
+  function isTabLine(t) { return /^\s*[a-gA-G][#b]?\s*\|[-\dxXhpbrs\/\\~()<>^.*|:\s]{6,}$/.test((t || '').replace(TAB_REP, '')); }
   // texts: texto de cada linha da cifra (null = linha com acordes marcados). Devolve os blocos de tablatura.
   function parseTabs(texts) {
     const blocks = [];
@@ -753,9 +756,10 @@ body.letra #hud{max-height:40vh}
         });
         const byCol = {};
         lines.forEach((ln, k) => {
-          for (let c = ln.indexOf('|') + 1; c < ln.length; c++) {
-            if (!/\d/.test(ln[c]) || (c > 0 && /\d/.test(ln[c - 1]))) continue;
-            const m = /^\d{1,2}/.exec(ln.slice(c)), fret = +m[0];
+          const body = ln.replace(TAB_REP, '');
+          for (let c = body.indexOf('|') + 1; c < body.length; c++) {
+            if (!/\d/.test(body[c]) || (c > 0 && /\d/.test(body[c - 1]))) continue;
+            const m = /^\d{1,2}/.exec(body.slice(c)), fret = +m[0];
             if (fret > 24) continue;
             const e = byCol[c] || (byCol[c] = { col: c, w: 1, midis: [] });
             e.midis.push(tuning[k] + fret); e.w = Math.max(e.w, m[0].length);
@@ -765,7 +769,8 @@ body.letra #hud{max-height:40vh}
           const e = byCol[c]; e.midis.sort((a, b) => a - b); e.pcs = Array.from(new Set(e.midis.map((m) => m % 12)));
           return e;
         });
-        if (events.length) blocks.push({ start, end: start + size - 1, size, tuning, events });
+        const rep = Math.max.apply(null, [0].concat(lines.map(tabRepeat)));
+        if (events.length) blocks.push({ start, end: start + size - 1, size, tuning, events, rep: rep >= 2 ? rep : 1 });
       }
       i = j + 1;
     }
@@ -811,7 +816,7 @@ body.letra #hud{max-height:40vh}
 
   const api = {
     nearestScaleNote, guidance, gradeOf, calibrateShift, normWords, wordEq, buildLyricIndex, lyricStep, noteIndex, parseChord, chordTones, transposeChord, freqToNote, detectPitch,
-    lyricJump, isTabLine, parseTabs, tabScore, tabStep, chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
+    lyricJump, isTabLine, tabRepeat, parseTabs, tabScore, tabStep, chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
     pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -1019,7 +1024,9 @@ body.letra #hud{max-height:40vh}
     });
     S.tabs.forEach((b) => { b.chordCols = colsAt[b.start - 1] || []; });
     S.tab.ev = [];
-    S.tabs.forEach((b, bi) => b.events.forEach((e) => S.tab.ev.push({ bi, col: e.col, w: e.w, midis: e.midis, pcs: e.pcs })));
+    S.tab.bStart = []; S.tab.bEnd = [];
+    S.tabs.forEach((b, bi) => { S.tab.bStart[bi] = S.tab.ev.length; b.events.forEach((e) => S.tab.ev.push({ bi, col: e.col, w: e.w, midis: e.midis, pcs: e.pcs })); S.tab.bEnd[bi] = S.tab.ev.length - 1; });
+    S.tab.rnBi = -1; S.tab.rn = 1;
     if (S.tab.st.i >= S.tab.ev.length) S.tab.st.i = -1;
     S.uniq = Array.from(new Set(S.chords));
     // primeiro acorde de cada linha de letra (para seguir pela fala)
@@ -1238,6 +1245,13 @@ body.letra #hud{max-height:40vh}
     el.append(pr); const w = pr.getBoundingClientRect().width / 20; pr.remove();
     return w || 8;
   }
+  // Próximo evento depois de i, respeitando "(xN)": volta ao começo do bloco até completar as repetições.
+  function tabNextIdx(i) {
+    const T = S.tab, ev = T.ev[i], b = S.tabs[ev.bi];
+    if (T.rnBi !== ev.bi) { T.rnBi = ev.bi; T.rn = 1; }
+    if (b.rep > 1 && i === T.bEnd[ev.bi] && T.rn < b.rep) { T.rn++; return T.bStart[ev.bi]; }
+    return i + 1;
+  }
   function tabMark(move) {
     const T = S.tab, hint = $('#thint');
     ['curEl', 'nxtEl'].forEach((k) => { if (T[k]) T[k].remove(); });
@@ -1252,7 +1266,8 @@ body.letra #hud{max-height:40vh}
     put(mk('curEl', 'tabcur'), ev);
     const nx = T.ev[i + 1];
     if (nx && nx.bi === ev.bi) put(mk('nxtEl', 'tabnxt'), nx);
-    hint.textContent = 'Tablatura ' + (i + 1) + '/' + T.ev.length + ' · toque: ' + ev.midis.map(midiName).join(' · ') + '  (toque na tab para mudar o ponto)';
+    const rp = b.rep > 1 ? ' · repetição ' + (T.rnBi === ev.bi ? T.rn : 1) + '/' + b.rep : '';
+    hint.textContent = 'Tablatura ' + (i + 1) + '/' + T.ev.length + rp + ' · toque: ' + ev.midis.map(midiName).join(' · ') + '  (toque na tab para mudar o ponto)';
     // acorde da cifra que está sobre esta coluna
     const cc = b.chordCols.filter((c) => c.col <= ev.col + 1).pop();
     if (cc && cc.ci !== S.follow.pos && move !== false) setPos(cc.ci, false);
@@ -1294,10 +1309,10 @@ body.letra #hud{max-height:40vh}
     T.st.i = i - 1; tabMark(true);                       // o cursor mostra o que está soando
     const ctx = outCtx(), t = ctx.currentTime + 0.02;
     ev.midis.forEach((m, k) => tabPluck(ctx, m, t + k * 0.014, 0.3 / Math.sqrt(ev.midis.length)));
-    const nx = T.ev[i + 1];
-    const dt = (nx ? (nx.bi === ev.bi ? Math.max(0.12, (nx.col - ev.col) * 0.11) : 0.7) : 0.8) / TAB_SPD[T.spd];
+    const ni = tabNextIdx(i), nx = T.ev[ni];
+    const dt = (nx ? (ni <= i ? 0.5 : nx.bi === ev.bi ? Math.max(0.12, (nx.col - ev.col) * 0.11) : 0.7) : 0.8) / TAB_SPD[T.spd];
     S.mute = performance.now() + dt * 1000 + 900;         // o microfone não escuta o próprio som
-    T.timer = setTimeout(() => tabPlayStep(i + 1), dt * 1000);
+    T.timer = setTimeout(() => tabPlayStep(ni), dt * 1000);
   }
   function tabStopPlay(finished) {
     const T = S.tab;
@@ -1320,7 +1335,7 @@ body.letra #hud{max-height:40vh}
     if (best < 0) return;
     const was = S.tab.playing;
     if (was) tabStopPlay(false);
-    S.tab.st.i = best - 1; S.tab.rms = 0; tabMark(true);
+    S.tab.st.i = best - 1; S.tab.rms = 0; S.tab.rnBi = -1; tabMark(true);
     if (was) tabStartPlay(best);
   }
   function tabTick(A, now) {
@@ -1333,7 +1348,7 @@ body.letra #hud{max-height:40vh}
     if (now > T.lock && rms > T.rms * 1.3 && rms > 0.004) T.onsetAt = now;   // ataque novo (nota repetida precisa de um)
     T.rms = rms;
     const got = tabStep(T.st, T.ev, A.spec, A.ctx.sampleRate, A.an.fftSize, now - (T.onsetAt || 0) < 350);
-    if (got != null) { T.onsetAt = 0; T.lock = now + 250; tabMark(true); }
+    if (got != null) { T.onsetAt = 0; T.lock = now + 250; T.st.i = tabNextIdx(got) - 1; tabMark(true); }
   }
   function maybeStopAudio() { if (!S.listen && !S.voice && !S.tab.on) stopAudio(); }
 
