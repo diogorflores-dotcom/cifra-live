@@ -67,8 +67,8 @@ small{color:var(--mut)}
 body.live #sheet{font-size:20px}
 #hud{max-height:46vh;overflow:auto}
 #sheet::after{content:"";display:block;height:45vh}
-body.live .big{font-size:34px}
-body.live .big.dim{font-size:26px}
+body.live .big{font-size:28px}
+body.live .big.dim{font-size:20px}
 body.live #vnote{font-size:26px}
 #vtrail{display:block;width:100%;height:76px;background:#0f1115;border-radius:8px;margin:6px 0}
 .vrow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:4px 0}
@@ -80,8 +80,18 @@ body.live #vnote{font-size:26px}
 #cdlg,#sdlg,#kdlg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
 #lhear{width:100%;font-size:13px}
 .ln.lyr{background:rgba(61,220,132,.13);box-shadow:-4px 0 0 #3ddc84;border-radius:4px}
-#gauges{width:100%;display:flex;justify-content:center;gap:14px;cursor:pointer;margin:2px 0}
-.gauge{flex:1;max-width:170px;text-align:center}
+#toprow{width:100%;display:flex;flex-wrap:nowrap;align-items:flex-end;gap:8px}
+.tc{flex:1 1 0;min-width:0}
+.tc .big{white-space:nowrap;overflow:hidden;text-overflow:clip}
+#cmatch{width:100%}
+.mini{flex:0 0 52px;cursor:pointer;line-height:0}
+.mini.dim{opacity:.6}
+.mini svg{width:100%;height:auto}
+.mini .mq{display:block;text-align:center;color:var(--mut);font-size:18px;line-height:1.6}
+#gauges{flex:0 0 auto;display:flex;gap:4px;cursor:pointer}
+.gauge{width:58px;text-align:center}
+.gauge .glab,.gauge .gsub{display:none}
+.gauge .gval{font-size:14px;margin-top:-2px}
 .gauge svg{display:block;width:100%;height:auto}
 .gauge path{fill:none;stroke-width:10;stroke-linecap:butt}
 .gauge .needle{transform-origin:60px 60px;transition:transform .5s cubic-bezier(.3,1.4,.5,1)}
@@ -144,13 +154,17 @@ body.live #vnote{font-size:26px}
   </div>
   <div id="hud" hidden>
     <div class="chordbox">
-      <div><small>Agora</small><div id="cur" class="big">–</div><div id="cmatch" aria-label="Reconhecimento do acorde"><i id="cmatchbar"></i></div></div>
-      <div><small>Próximo</small><div id="nxt" class="big dim">–</div></div>
+      <div id="toprow">
+        <div class="tc"><small>Agora</small><div id="cur" class="big">–</div><div id="cmatch" aria-label="Reconhecimento do acorde"><i id="cmatchbar"></i></div></div>
+        <div class="tc"><small>Depois</small><div id="nxt" class="big dim">–</div></div>
+        <div id="gauges" hidden role="button" aria-label="Pontuação em tempo real. Toque para ver detalhes">
+          <div id="gC" class="gauge" hidden></div><div id="gV" class="gauge" hidden></div>
+        </div>
+        <div id="dCur" class="mini" aria-label="Esquema do acorde atual"></div>
+        <div id="dNxt" class="mini dim" aria-label="Esquema do próximo acorde"></div>
+      </div>
       <div id="chint" class="muted"></div>
       <div id="lhear" class="muted" hidden></div>
-      <div id="gauges" hidden role="button" aria-label="Pontuação em tempo real. Toque para ver detalhes">
-        <div id="gC" class="gauge" hidden></div><div id="gV" class="gauge" hidden></div>
-      </div>
       <div id="voice" hidden>
         <small>Sua voz</small>
         <div id="vnote" class="big">–</div>

@@ -663,6 +663,20 @@
       }
     });
     $('#cur').textContent = cur; $('#nxt').textContent = nxt;
+    paintMini('#dCur', pos >= 0 ? cur : null, pos);
+    paintMini('#dNxt', S.nextIdx >= 0 ? nxt : null, S.nextIdx);
+  }
+  // Esquema pequeno do acorde na barra de cima (refaz só quando o acorde muda).
+  function paintMini(sel, name, idx) {
+    const box = $(sel); if (!box) return;
+    box.dataset.i = idx;
+    if (box.dataset.name === String(name)) return;
+    box.dataset.name = String(name);
+    box.textContent = '';
+    if (!name) return;
+    const shapes = chordShapes(name);
+    if (!shapes.length) { const q = document.createElement('span'); q.className = 'mq'; q.textContent = '?'; box.append(q); return; }
+    box.append(drawChord(shapes[0], true));
   }
 
   /* ---- diagrama do acorde ---- */
@@ -674,8 +688,8 @@
     return e;
   }
 
-  function drawChord(shape) {
-    const W = 170, H = 222, x0 = 36, dx = 20, y0 = 44, dy = 30, rows = 5;
+  function drawChord(shape, mini) {
+    const W = 170, H = mini ? 196 : 222, x0 = 36, dx = 20, y0 = 44, dy = 30, rows = 5;
     const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': 'Diagrama do acorde' });
     const frets = shape.frets;
     const pressed = frets.filter((f) => f > 0);
@@ -698,7 +712,7 @@
       else if (f === 0) svg.append(svgEl('circle', { cx: sx(i), cy: y0 - 17, r: 6, fill: 'none', stroke: '#e8eaf0', 'stroke-width': 2 }));
       else svg.append(svgEl('circle', { cx: sx(i), cy: y0 + (f - base + 0.5) * dy, r: 10, fill: '#ff9f1c' }));
     });
-    ['E', 'A', 'D', 'G', 'B', 'E'].forEach((n, i) => svg.append(svgEl('text', { x: sx(i), y: y0 + rows * dy + 20, fill: '#8b93a7', 'font-size': 13, 'text-anchor': 'middle' }, n)));
+    if (!mini) ['E', 'A', 'D', 'G', 'B', 'E'].forEach((n, i) => svg.append(svgEl('text', { x: sx(i), y: y0 + rows * dy + 20, fill: '#8b93a7', 'font-size': 13, 'text-anchor': 'middle' }, n)));
     return svg;
   }
 
@@ -1290,6 +1304,8 @@
     $('#cprev').onclick = () => { const d = S.dlg; d.v = (d.v + d.shapes.length - 1) % d.shapes.length; renderChordDialog(); };
     $('#cnext').onclick = () => { const d = S.dlg; d.v = (d.v + 1) % d.shapes.length; renderChordDialog(); };
     $('#cmark').onclick = () => { const i = S.dlg.i; closeChord(); setPos(i, true); };
+    $('#dCur').onclick = () => { if (S.follow.pos >= 0) openChord(S.follow.pos); };
+    $('#dNxt').onclick = () => { if (S.nextIdx >= 0) openChord(S.nextIdx); };
     $('#cur').onclick = () => { if (S.follow.pos >= 0) openChord(S.follow.pos); };
     $('#nxt').onclick = () => { if (S.nextIdx >= 0) openChord(S.nextIdx); };
     // extras da voz
