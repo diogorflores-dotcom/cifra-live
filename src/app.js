@@ -908,7 +908,7 @@
     (function frame(t) {
       if (!S.live) return;
       const dt = (t - tPrev) / 1000; tPrev = t;
-      if (S.scroll && !S.lyr) { y += S.speed * dt; lastSet = y; sheet.scrollTop = y; }
+      if (S.scroll && !S.lyr && !S.tab.on) { y += S.speed * dt; lastSet = y; sheet.scrollTop = y; }
       requestAnimationFrame(frame);
     })(tPrev);
   }
@@ -966,9 +966,14 @@
     const cc = b.chordCols.filter((c) => c.col <= ev.col + 1).pop();
     if (cc && cc.ci !== S.follow.pos && move !== false) setPos(cc.ci, false);
     if (move === false) return;
+    // a rolagem acompanha o cursor: na vertical mantém o bloco (e o acorde acima dele) à vista; na horizontal, tocando, o cursor fica a ~35% da tela
     const sheet = $('#sheet'), x = 14 + ev.col * cw;
-    if (!cc && (b.el.offsetTop < sheet.scrollTop + 10 || b.el.offsetTop + b.el.offsetHeight > sheet.scrollTop + sheet.clientHeight - 10)) sheet.scrollTo({ top: Math.max(0, b.el.offsetTop - sheet.clientHeight * 0.3), behavior: SMOOTH });
-    if (x < sheet.scrollLeft + 40 || x > sheet.scrollLeft + sheet.clientWidth - 70) sheet.scrollTo({ left: Math.max(0, x - sheet.clientWidth * 0.35), behavior: SMOOTH });
+    const anchor = b.chordCols.length && b.el.previousElementSibling ? b.el.previousElementSibling : b.el;
+    const top = anchor.offsetTop, bottom = b.el.offsetTop + b.el.offsetHeight;
+    if (T.lastBi !== ev.bi || top < sheet.scrollTop + 10 || bottom > sheet.scrollTop + sheet.clientHeight - 10) sheet.scrollTo({ top: Math.max(0, top - sheet.clientHeight * 0.3), behavior: SMOOTH });
+    T.lastBi = ev.bi;
+    const want = Math.max(0, x - sheet.clientWidth * 0.35);
+    if (T.playing ? Math.abs(want - sheet.scrollLeft) > 4 : (x < sheet.scrollLeft + 40 || x > sheet.scrollLeft + sheet.clientWidth - 70)) sheet.scrollTo({ left: want, behavior: SMOOTH });
   }
 
   /* ---- tocar a tablatura: sintetiza as notas na ordem e leva o cursor junto ---- */
