@@ -719,7 +719,7 @@ body.letra #hud{max-height:40vh}
 
   const api = {
     nearestScaleNote, guidance, gradeOf, calibrateShift, normWords, wordEq, buildLyricIndex, lyricStep, noteIndex, parseChord, chordTones, transposeChord, freqToNote, detectPitch,
-    chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
+    lyricJump, chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
     pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -1230,8 +1230,9 @@ body.letra #hud{max-height:40vh}
     tag.textContent = msg; tag.className = cls;
   }
 
-  // Trilha dos últimos ~6 s, minimalista: a sombra é onde sua voz deve chegar (nota alvo ± tolerância);
-  // a linha é a sua voz. Verde = na sombra, amarelo = perto, vermelho = longe.
+  // Trilha minimalista com o "agora" no centro. À esquerda: os últimos ~6 s (sua voz e a sombra do alvo que passou).
+  // À direita: o fantasma do que vem pela frente, uma faixa por acorde (atual e os próximos), na nota-base do acorde.
+  // Faixa cheia = acorde dentro do tom; contorno tracejado = acorde fora do tom (mudança de tom).
   function drawTrail() {
     const cv = $('#vtrail');
     if (!cv || cv.offsetParent === null) return;
@@ -1240,39 +1241,62 @@ body.letra #hud{max-height:40vh}
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext('2d');
     g.clearRect(0, 0, W, H);
-    const n = S.trail.length, step = W / 59, off = 60 - n;
+    const n = S.trail.length, cx = W / 2, step = cx / 59;
     const vals = S.trail.filter((p) => p.m != null).map((p) => p.m);
     const cur = S.tgt ? S.tgt.midi : null;
     const centre = cur != null ? cur : vals.length ? median(vals) : (S.range ? (S.range.lo + S.range.hi) / 2 : 60);
-    const span = 5, lo = centre - span, hi = centre + span;
+    const span = 6.5, lo = centre - span, hi = centre + span;
     const Y = (m) => H - ((m - lo) / (hi - lo)) * H;
     const half = Math.max(S.tol / 100, 0.7) * (H / (hi - lo));
-    // sombra da nota alvo: acompanha o alvo ao longo do tempo (preenche os silêncios com o último alvo)
+    // sombra do passado (alvo que você tinha), preenchendo os silêncios com o último alvo
     let t = null;
     for (let i = 0; i < n; i++) if (S.trail[i].tg != null) { t = S.trail[i].tg; break; }
-    g.fillStyle = 'rgba(250,171,53,.30)';
+    g.fillStyle = 'rgba(250,171,53,.22)';
     for (let i = 0; i < n; i++) {
       if (S.trail[i].tg != null) t = S.trail[i].tg;
       if (t == null) continue;
-      g.fillRect((i + off) * step - 0.5, Y(t) - half, step + 1, half * 2);
+      g.fillRect(cx - (n - 1 - i) * step - 0.5, Y(t) - half, step + 1, half * 2);
     }
-    if (cur != null) {   // alvo de agora: faixa mais forte e linha pontilhada até a borda direita
-      g.fillStyle = 'rgba(250,171,53,.55)';
-      g.fillRect(W - 6 * dpr, Y(cur) - half, 6 * dpr, half * 2);
-      g.save(); g.setLineDash([3 * dpr, 4 * dpr]); g.strokeStyle = 'rgba(239,233,220,.55)'; g.lineWidth = 1 * dpr;
-      g.beginPath(); g.moveTo(0, Y(cur)); g.lineTo(W, Y(cur)); g.stroke(); g.restore();
+    // fantasma à frente: acorde atual e os próximos, cada um numa fatia da metade direita
+    const pos = S.follow.pos;
+    if (pos >= 0 && S.chords[pos]) {
+      const sc = scalePcs(), slotW = cx / 3;
+      const seq = [pos];
+      for (let i = pos + 1; i < S.chords.length && seq.length < 3; i++) if (S.chords[i] !== S.chords[seq[seq.length - 1]]) seq.push(i);
+      g.font = '600 ' + Math.round(10 * dpr) + 'px system-ui, sans-serif'; g.textBaseline = 'top';
+      seq.forEach((ci, k) => {
+        const c = parseChord(S.chords[ci]); if (!c) return;
+        let m = centre + ((((c.root - Math.round(centre)) % 12) + 18) % 12 - 6);   // oitava mais perto de onde você está
+        m = Math.round(m);
+        const x = cx + k * slotW + (k ? 2 * dpr : 0), w = slotW - (k ? 2 * dpr : 0);
+        const out = chordTones(c).some((p) => !sc.includes(p));
+        if (out) {
+          g.save(); g.setLineDash([4 * dpr, 3 * dpr]); g.strokeStyle = 'rgba(239,233,220,.6)'; g.lineWidth = 1.2 * dpr;
+          g.fillStyle = 'rgba(239,233,220,.10)'; g.fillRect(x, Y(m) - half, w, half * 2);
+          g.strokeRect(x + 0.5, Y(m) - half, w - 1, half * 2); g.restore();
+        } else {
+          g.fillStyle = k === 0 ? 'rgba(250,171,53,.5)' : 'rgba(250,171,53,.28)';
+          g.fillRect(x, Y(m) - half, w, half * 2);
+        }
+        g.fillStyle = COL.mut; g.fillText(S.chords[ci], x + 3 * dpr, 3 * dpr);
+      });
     }
-    // linha da voz
+    // linha da voz, terminando no centro
     g.lineWidth = 2.5 * dpr; g.lineCap = 'round'; g.lineJoin = 'round';
     for (let i = 1; i < n; i++) {
       const a = S.trail[i - 1], b = S.trail[i];
       if (a.m == null || b.m == null) continue;
       g.strokeStyle = b.ok ? COL.ok : b.mid ? COL.mid : COL.bad;
       g.beginPath();
-      g.moveTo((i - 1 + off) * step, Y(a.m));
-      g.lineTo((i + off) * step, Y(b.m));
+      g.moveTo(cx - (n - i) * step, Y(a.m));
+      g.lineTo(cx - (n - 1 - i) * step, Y(b.m));
       g.stroke();
     }
+    // ponteiro do agora, centralizado
+    g.strokeStyle = 'rgba(239,233,220,.7)'; g.lineWidth = 1.2 * dpr;
+    g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, H); g.stroke();
+    const lastP = S.trail[n - 1];
+    if (lastP && lastP.m != null) { g.fillStyle = COL.fg; g.beginPath(); g.arc(cx, Y(lastP.m), 3.5 * dpr, 0, 6.2832); g.fill(); }
   }
 
   function showScore() {
@@ -1427,6 +1451,15 @@ body.letra #hud{max-height:40vh}
   }
 
   /* ---- Letra: reconhecimento de fala do navegador segue a música, mesmo fora do tom ---- */
+  // Devolve a posição de acorde para onde pular quando a letra mudou de linha, ou null para não mexer.
+  // Escutando o violão (modo Acordes), só pula se a letra foi bem além/antes do acorde atual (letra pulou ou repetiu);
+  // sem escutar o violão, o acorde sempre acompanha a letra.
+  function lyricJump(pos, fc, listening) {
+    if (fc == null || fc === pos) return null;
+    if (!listening) return fc;
+    if (pos < 0) return fc;
+    return fc > pos + 1 || fc < pos - 2 ? fc : null;
+  }
   function markLyric(li, scroll) {
     document.querySelectorAll('.ln.lyr').forEach((e) => e.classList.remove('lyr'));
     const el = S.lyrIdx && S.lyrIdx.els[li]; if (!el) return;
@@ -1442,7 +1475,8 @@ body.letra #hud{max-height:40vh}
     if (r.line !== L.cur) {
       L.cur = r.line; markLyric(r.line, true);
       const fc = S.lyrIdx.fc[r.line];
-      if (!S.listen && fc != null && fc !== S.follow.pos) setPos(fc, false);   // sem escutar o violão, o acorde segue a letra
+      const j = lyricJump(S.follow.pos, fc, S.listen);
+      if (j != null) { setPos(j, false); if (S.listen) toast('A letra pulou: fui para o acorde ' + S.chords[j] + '.'); }
     }
   }
   async function startLyrics() {
