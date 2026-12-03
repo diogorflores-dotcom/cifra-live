@@ -97,7 +97,18 @@ body.live #sheet{font-size:var(--t4)}
 body.live .big{font-size:var(--t5)}
 body.live .big.dim{font-size:var(--t4)}
 body.live #vnote{font-size:var(--t5)}
-#vtrail{display:block;width:100%;height:76px;background:var(--bg);border-radius:var(--r1);margin:6px 0}
+#vtop{display:flex;gap:calc(var(--u)*3);align-items:flex-start}
+#vl{flex:1 1 0;min-width:0}
+#vtrail{display:block;flex:0 0 46%;width:46%;height:72px;margin-top:2px;border:1px solid var(--line);border-radius:var(--r1)}
+#vguide{min-height:1.2em;font-weight:600}
+/* modo letra: só a letra, grande, com a linha atual em destaque */
+body.letra #sheet{font-family:var(--f-ui);font-size:var(--t5);line-height:1.35}
+body.letra .ln{white-space:pre-wrap;opacity:.42;transition:opacity .2s var(--ease)}
+body.letra .ln.cl,body.letra .ch{display:none}
+body.letra .ln.lyr{opacity:1;background:none;box-shadow:none;color:var(--fg);font-weight:700}
+body.letra .ln:empty{display:none}
+body.letra #vcal,body.letra #vrowp,body.letra #vrows,body.letra #vextra,body.letra #vtarget,body.letra #vtag{display:none}
+body.letra #hud{max-height:40vh}
 .vrow{display:flex;align-items:center;flex-wrap:wrap;gap:calc(var(--u)*2);margin:4px 0}
 .chip.sm{min-height:36px;padding:6px 12px;font-size:var(--t2)}
 #vextra{margin-top:6px;padding:8px;background:var(--surface);border-radius:var(--r1)}
@@ -196,16 +207,20 @@ body.live #vnote{font-size:var(--t5)}
       <div id="chint" class="muted"></div>
       <div id="lhear" class="muted" hidden></div>
       <div id="voice" hidden>
-        <small>Sua voz</small>
-        <div id="vnote" class="big">–</div>
-        <div id="vbar"><i id="vneedle"></i></div>
-        <div id="vtag" class="muted">Cante…</div>
+        <div id="vtop">
+          <div id="vl">
+            <small>Sua voz</small>
+            <div id="vnote" class="big">–</div>
+            <div id="vbar"><i id="vneedle"></i></div>
+            <div id="vtag" class="muted">Cante…</div>
+          </div>
+          <canvas id="vtrail" aria-label="Trilha da sua voz sobre a sombra da nota alvo"></canvas>
+        </div>
         <div id="vguide"></div>
         <small id="vtarget"></small>
-        <canvas id="vtrail" aria-label="Trilha da sua afinação"></canvas>
-        <div class="vrow"><button id="vcal" class="chip sm">Calibrar tom</button></div>
-        <div class="vrow"><button id="vplay" class="chip sm">Ouvir nota alvo</button><button id="vton" class="chip sm">Ouvir tônica</button><button id="vpts" class="chip sm">Pontuação</button></div>
-        <div class="vrow"><span id="vscore" class="muted">Assertividade: –</span><button id="vmore" class="chip sm">Ajustes da voz</button></div>
+        <div class="vrow"><button id="vcal" class="chip sm">Calibrar tom</button><button id="vlyr" class="chip sm">Modo letra</button></div>
+        <div class="vrow" id="vrowp"><button id="vplay" class="chip sm">Ouvir nota alvo</button><button id="vton" class="chip sm">Ouvir tônica</button><button id="vpts" class="chip sm">Pontuação</button></div>
+        <div class="vrow" id="vrows"><span id="vscore" class="muted">Assertividade: –</span><button id="vmore" class="chip sm">Ajustes da voz</button></div>
         <div id="vextra" hidden>
           <div class="vrow"><label class="muted">Tolerância
             <select id="vtol"><option value="30">Iniciante ±30¢</option><option value="20">Normal ±20¢</option><option value="10">Afiado ±10¢</option></select></label></div>
@@ -1039,7 +1054,7 @@ body.live #vnote{font-size:var(--t5)}
     lockScreen(); scrollLoop();
   }
   function stopLive() {
-    cancelCal(); stopLyrics(); chip('#tLyrics', false);
+    cancelCal(); stopLyrics(); chip('#tLyrics', false); setLetra(false);
     if (S.voice) scoreSummary();
     closeChord();
     if (S.listen && !S.voice) scoreSummary();
@@ -1213,51 +1228,51 @@ body.live #vnote{font-size:var(--t5)}
     else { msg = n.cents > 0 ? 'Alto ↑' : 'Baixo ↓'; cls = 'bad'; }
     const inKey = scalePcs().includes(n.pc);
     msg += ' (' + (n.cents > 0 ? '+' : '') + Math.round(n.cents) + '¢)';
-    msg += inKey ? ' · nota do tom' : ' · fora do tom';
+    if (!inKey) msg += ' · fora do tom';
     tag.textContent = msg; tag.className = cls;
   }
 
-  // Trilha dos últimos ~6 s: linha da sua voz sobre as notas do acorde atual.
+  // Trilha dos últimos ~6 s, minimalista: a sombra é onde sua voz deve chegar (nota alvo ± tolerância);
+  // a linha é a sua voz. Verde = na sombra, amarelo = perto, vermelho = longe.
   function drawTrail() {
     const cv = $('#vtrail');
     if (!cv || cv.offsetParent === null) return;
     const dpr = root.devicePixelRatio || 1;
-    const W = Math.max(120, Math.round(cv.clientWidth * dpr)), H = Math.round(cv.clientHeight * dpr);
+    const W = Math.max(80, Math.round(cv.clientWidth * dpr)), H = Math.round(cv.clientHeight * dpr);
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext('2d');
     g.clearRect(0, 0, W, H);
+    const n = S.trail.length, step = W / 59, off = 60 - n;
     const vals = S.trail.filter((p) => p.m != null).map((p) => p.m);
-    const centre = vals.length ? median(vals) : (S.range ? (S.range.lo + S.range.hi) / 2 : 60);
-    const span = 9, lo = centre - span, hi = centre + span;
+    const cur = S.tgt ? S.tgt.midi : null;
+    const centre = cur != null ? cur : vals.length ? median(vals) : (S.range ? (S.range.lo + S.range.hi) / 2 : 60);
+    const span = 5, lo = centre - span, hi = centre + span;
     const Y = (m) => H - ((m - lo) / (hi - lo)) * H;
-    // notas do tom (faixas) e nomes na lateral; a tônica fica mais forte
-    g.font = Math.round(10 * dpr) + 'px system-ui, sans-serif';
-    const sc = scalePcs(), tonic = (S.key.tonic + S.tr + 120) % 12;
-    const half = (S.tol / 100) * (H / (hi - lo));
-    for (let m = Math.ceil(lo); m <= hi; m++) {
-      const pc = ((m % 12) + 12) % 12;
-      if (!sc.includes(pc)) continue;
-      g.fillStyle = pc === tonic ? 'rgba(250,171,53,.30)' : 'rgba(239,233,220,.13)';
-      g.fillRect(0, Y(m) - half, W, Math.max(2, half * 2));
-      g.fillStyle = COL.mut;
-      g.fillText(midiName(m), 3 * dpr, Y(m) - 2 * dpr);
+    const half = Math.max(S.tol / 100, 0.7) * (H / (hi - lo));
+    // sombra da nota alvo: acompanha o alvo ao longo do tempo (preenche os silêncios com o último alvo)
+    let t = null;
+    for (let i = 0; i < n; i++) if (S.trail[i].tg != null) { t = S.trail[i].tg; break; }
+    g.fillStyle = 'rgba(250,171,53,.30)';
+    for (let i = 0; i < n; i++) {
+      if (S.trail[i].tg != null) t = S.trail[i].tg;
+      if (t == null) continue;
+      g.fillRect((i + off) * step - 0.5, Y(t) - half, step + 1, half * 2);
     }
-    // nota alvo atual (linha tracejada branca)
-    const last = S.trail[S.trail.length - 1];
-    if (last && last.tg != null) {
-      g.save(); g.setLineDash([6 * dpr, 5 * dpr]); g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5 * dpr;
-      g.beginPath(); g.moveTo(0, Y(last.tg)); g.lineTo(W, Y(last.tg)); g.stroke(); g.restore();
+    if (cur != null) {   // alvo de agora: faixa mais forte e linha pontilhada até a borda direita
+      g.fillStyle = 'rgba(250,171,53,.55)';
+      g.fillRect(W - 6 * dpr, Y(cur) - half, 6 * dpr, half * 2);
+      g.save(); g.setLineDash([3 * dpr, 4 * dpr]); g.strokeStyle = 'rgba(239,233,220,.55)'; g.lineWidth = 1 * dpr;
+      g.beginPath(); g.moveTo(0, Y(cur)); g.lineTo(W, Y(cur)); g.stroke(); g.restore();
     }
     // linha da voz
-    const step = W / 59;
-    g.lineWidth = 3 * dpr; g.lineCap = 'round';
-    for (let i = 1; i < S.trail.length; i++) {
+    g.lineWidth = 2.5 * dpr; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (let i = 1; i < n; i++) {
       const a = S.trail[i - 1], b = S.trail[i];
       if (a.m == null || b.m == null) continue;
       g.strokeStyle = b.ok ? COL.ok : b.mid ? COL.mid : COL.bad;
       g.beginPath();
-      g.moveTo((i - 1 + (60 - S.trail.length)) * step, Y(a.m));
-      g.lineTo((i + (60 - S.trail.length)) * step, Y(b.m));
+      g.moveTo((i - 1 + off) * step, Y(a.m));
+      g.lineTo((i + off) * step, Y(b.m));
       g.stroke();
     }
   }
@@ -1455,6 +1470,12 @@ body.live #vnote{font-size:var(--t5)}
     $('#lhear').hidden = false; $('#lhear').textContent = 'Ouvindo a letra… cante ou fale a música.';
     return true;
   }
+  function setLetra(on) {
+    document.body.classList.toggle('letra', !!on);
+    chip('#vlyr', on);
+    $('#vlyr').textContent = on ? 'Sair do modo letra' : 'Modo letra';
+    if (on && S.lyr && S.lyr.cur != null) markLyric(S.lyr.cur, true);
+  }
   function stopLyrics() {
     const L = S.lyr; S.lyr = null;
     if (L) { try { L.rec.onend = null; L.rec.stop(); } catch (e) { /* ok */ } }
@@ -1594,6 +1615,11 @@ body.live #vnote{font-size:var(--t5)}
       if (await startLyrics()) chip('#tLyrics', true);
     };
     $('#vcal').onclick = startCal;
+    $('#vlyr').onclick = async () => {
+      if (document.body.classList.contains('letra')) { setLetra(false); return; }
+      setLetra(true);
+      if (!S.lyr && (await startLyrics())) chip('#tLyrics', true);
+    };
     $('#kclose').onclick = () => { $('#kdlg').hidden = true; };
     $('#kagain').onclick = () => { $('#kdlg').hidden = true; startCal(); };
     $('#kapply').onclick = () => { $('#kdlg').hidden = true; applyTone(); toast('Tom aplicado. Cante de novo para conferir.'); };
