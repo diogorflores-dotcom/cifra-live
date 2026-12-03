@@ -97,7 +97,26 @@ body.live #sheet{font-size:var(--t4)}
 body.live .big{font-size:var(--t5)}
 body.live .big.dim{font-size:var(--t4)}
 body.live #vnote{font-size:var(--t5)}
-#vtrail{display:block;width:100%;height:76px;background:var(--bg);border-radius:var(--r1);margin:6px 0}
+#vtop{display:flex;gap:calc(var(--u)*3);align-items:flex-start}
+#vl{flex:1 1 0;min-width:0}
+#vtrail{display:block;flex:0 0 46%;width:46%;height:72px;margin-top:2px;border:1px solid var(--line);border-radius:var(--r1)}
+#vguide{min-height:1.2em;font-weight:600}
+/* modo letra: só a letra, grande, com a linha atual em destaque */
+body.letra #sheet{font-family:var(--f-ui);font-size:var(--t5);line-height:1.35}
+body.letra .ln{white-space:pre-wrap;opacity:.42;transition:opacity .2s var(--ease)}
+body.letra .ln.cl,body.letra .ch{display:none}
+body.letra .ln.lyr{opacity:1;background:none;box-shadow:none;color:var(--fg);font-weight:700}
+body.letra .ln:empty{display:none}
+#sheet .w2{color:var(--ok)}
+#sheet .w1{color:var(--mid)}
+#sheet .w0{color:var(--bad)}
+#sheet .ln span{transition:color .25s var(--ease)}
+.tabblock{position:relative}
+.tabcur{position:absolute;top:0;bottom:0;border-radius:2px;pointer-events:none;background:color-mix(in srgb,var(--acc) 38%,transparent);box-shadow:0 0 0 1.5px var(--acc)}
+.tabnxt{position:absolute;top:0;bottom:0;border-radius:2px;pointer-events:none;background:color-mix(in srgb,var(--acc) 13%,transparent)}
+#thint{width:100%;font-size:var(--t1)}
+body.letra #vcal,body.letra #vrowp,body.letra #vrows,body.letra #vextra,body.letra #vtarget,body.letra #vtag{display:none}
+body.letra #hud{max-height:40vh}
 .vrow{display:flex;align-items:center;flex-wrap:wrap;gap:calc(var(--u)*2);margin:4px 0}
 .chip.sm{min-height:36px;padding:6px 12px;font-size:var(--t2)}
 #vextra{margin-top:6px;padding:8px;background:var(--surface);border-radius:var(--r1)}
@@ -110,9 +129,7 @@ body.live #vnote{font-size:var(--t5)}
 #toprow{width:100%;display:flex;flex-wrap:nowrap;align-items:flex-end;gap:calc(var(--u)*2)}
 .tc{flex:1 1 0;min-width:0}
 .tc .big{white-space:nowrap;overflow:hidden;text-overflow:clip}
-.mini{flex:0 0 60px;cursor:pointer;line-height:0;text-align:center}
-.mfret{display:block;margin-top:2px;font:600 12px/1.1 var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
-.mfret.hi{font-size:16px;font-weight:800;color:var(--acc)}
+.mini{flex:0 0 72px;cursor:pointer;line-height:0;text-align:center}
 .mini.dim{opacity:.6}
 .mini svg{width:100%;height:auto}
 .mini .mq{display:block;text-align:center;color:var(--mut);font-size:var(--t4);line-height:1.6}
@@ -178,7 +195,7 @@ body.live #vnote{font-size:var(--t5)}
   </header>
   <div id="tools" class="tools">
     <span class="muted">Tom</span> <b id="keyl"></b>
-    <button id="trm" class="ib">−</button><button id="trp" class="ib">+</button>
+    <button id="trm" class="ib">−</button><button id="trp" class="ib">+</button> <button id="trr" class="chip sm" hidden>Acordes originais</button>
     <span class="sp"></span>
     <button id="fm" class="ib">A−</button><button id="fp" class="ib">A+</button>
   </div>
@@ -194,18 +211,23 @@ body.live #vnote{font-size:var(--t5)}
         <div id="dNxt" class="mini dim" aria-label="Esquema do próximo acorde"></div>
       </div>
       <div id="chint" class="muted"></div>
+      <div id="thint" class="muted" hidden></div>
       <div id="lhear" class="muted" hidden></div>
       <div id="voice" hidden>
-        <small>Sua voz</small>
-        <div id="vnote" class="big">–</div>
-        <div id="vbar"><i id="vneedle"></i></div>
-        <div id="vtag" class="muted">Cante…</div>
+        <div id="vtop">
+          <div id="vl">
+            <small>Sua voz</small>
+            <div id="vnote" class="big">–</div>
+            <div id="vbar"><i id="vneedle"></i></div>
+            <div id="vtag" class="muted">Cante…</div>
+          </div>
+          <canvas id="vtrail" aria-label="Trilha da sua voz sobre a sombra da nota alvo"></canvas>
+        </div>
         <div id="vguide"></div>
         <small id="vtarget"></small>
-        <canvas id="vtrail" aria-label="Trilha da sua afinação"></canvas>
-        <div class="vrow"><button id="vcal" class="chip sm">Calibrar tom</button></div>
-        <div class="vrow"><button id="vplay" class="chip sm">Ouvir nota alvo</button><button id="vton" class="chip sm">Ouvir tônica</button><button id="vpts" class="chip sm">Pontuação</button></div>
-        <div class="vrow"><span id="vscore" class="muted">Assertividade: –</span><button id="vmore" class="chip sm">Ajustes da voz</button></div>
+        <div class="vrow"><button id="vcal" class="chip sm">Calibrar tom</button><button id="vlyr" class="chip sm">Modo letra</button><button id="vorig" class="chip sm" hidden>Acordes originais</button></div>
+        <div class="vrow" id="vrowp"><button id="vplay" class="chip sm">Ouvir nota alvo</button><button id="vton" class="chip sm">Ouvir tônica</button><button id="vpts" class="chip sm">Pontuação</button></div>
+        <div class="vrow" id="vrows"><span id="vscore" class="muted">Assertividade: –</span><button id="vmore" class="chip sm">Ajustes da voz</button></div>
         <div id="vextra" hidden>
           <div class="vrow"><label class="muted">Tolerância
             <select id="vtol"><option value="30">Iniciante ±30¢</option><option value="20">Normal ±20¢</option><option value="10">Afiado ±10¢</option></select></label></div>
@@ -222,6 +244,7 @@ body.live #vnote{font-size:var(--t5)}
     <button id="tChords" class="chip">Acordes</button>
     <button id="tVoice" class="chip">Voz</button>
     <button id="tLyrics" class="chip">Letra</button>
+    <button id="tTab" class="chip">Tab</button>
     <input id="speed" type="range" min="5" max="120" value="30" aria-label="Velocidade">
     <button id="exit" class="chip">Sair</button>
     <p id="warn" class="muted" hidden></p>
