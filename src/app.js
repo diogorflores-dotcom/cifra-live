@@ -680,6 +680,11 @@
     const shapes = chordShapes(name);
     if (!shapes.length) { const q = document.createElement('span'); q.className = 'mq'; q.textContent = '?'; box.append(q); return; }
     box.append(drawChord(shapes[0], true));
+    const base = chordBase(shapes[0]);
+    const cap = document.createElement('span');
+    cap.className = 'mfret' + (base > 1 ? ' hi' : '');
+    cap.textContent = base > 1 ? base + 'ª casa' : 'casa 1';
+    box.append(cap);
   }
 
   /* ---- diagrama do acorde ---- */
@@ -691,6 +696,12 @@
     return e;
   }
 
+  // Casa em que o diagrama começa (1 = perto da pestana do violão; >1 = acorde mais acima no braço).
+  function chordBase(shape) {
+    const pressed = shape.frets.filter((f) => f > 0);
+    const maxF = pressed.length ? Math.max.apply(null, pressed) : 0;
+    return maxF <= 5 ? 1 : Math.min.apply(null, pressed);
+  }
   function drawChord(shape, mini) {
     const W = 170, H = mini ? 196 : 222, x0 = 36, dx = 20, y0 = 44, dy = 30, rows = 5;
     const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': 'Diagrama do acorde' });
@@ -703,7 +714,7 @@
     // casas e cordas
     for (let r = 0; r <= rows; r++) svg.append(svgEl('line', { x1: sx(0), x2: sx(5), y1: y0 + r * dy, y2: y0 + r * dy, stroke: line, 'stroke-width': r === 0 && base === 1 ? 5 : 1.5 }));
     for (let i = 0; i < 6; i++) svg.append(svgEl('line', { x1: sx(i), x2: sx(i), y1: y0, y2: y0 + rows * dy, stroke: line, 'stroke-width': 1.5 }));
-    if (base > 1) svg.append(svgEl('text', { x: 4, y: y0 + dy / 2 + 5, fill: COL.mut, 'font-size': 14 }, base + 'ª'));
+    if (base > 1 && !mini) { svg.append(svgEl('text', { x: 2, y: y0 + dy / 2 + 2, fill: COL.acc, 'font-size': 24, 'font-weight': 700 }, base + 'ª')); svg.append(svgEl('text', { x: 2, y: y0 + dy / 2 + 18, fill: COL.mut, 'font-size': 11 }, 'casa')); }
     // pestana
     if (shape.barre && shape.barre.fret >= base && shape.barre.fret < base + rows) {
       const cy = y0 + (shape.barre.fret - base + 0.5) * dy;
