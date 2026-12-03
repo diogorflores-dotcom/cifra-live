@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f1115">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://wdulvdrilcamsdcnyjfu.supabase.co https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Cifra Live</title>
@@ -27,6 +30,9 @@ input[type=search]{flex:1;min-width:0;background:var(--card);border:1px solid #2
 .btn.pri{background:var(--acc);color:#1b1200;font-weight:700}
 .btn.sm{padding:8px 14px;min-height:40px}
 .ib{padding:8px 14px;min-width:44px}
+.about{margin-top:26px;color:var(--mut);font-size:14px}
+.about summary{cursor:pointer;padding:8px 0}
+.about p{margin:6px 0}
 .muted{color:var(--mut)}.err{color:var(--bad)}.ok{color:var(--ok)}.mid{color:var(--mid)}.bad{color:var(--bad)}
 .list{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .item{width:100%;text-align:left;background:var(--card);border:0;border-radius:12px;color:var(--fg);padding:12px 14px;display:flex;flex-direction:column;gap:2px;font-size:16px}
@@ -71,7 +77,14 @@ body.live #vnote{font-size:26px}
 #vextra select{background:#0f1115;color:var(--fg);border:1px solid #2a3040;border-radius:8px;padding:6px 8px;font-size:14px}
 #vmsg{font-size:13px;margin-top:4px}
 #cur,#nxt{cursor:pointer}
-#cdlg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+#cdlg,#sdlg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+#vguide{font-size:18px;font-weight:700;margin:2px 0;min-height:24px}
+#sbig{font-size:64px;font-weight:800;text-align:center;line-height:1.1;margin-top:6px}
+#sgrade{text-align:center;font-size:18px;margin:2px 0 12px;color:var(--acc)}
+.mrow{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+.mrow span{width:112px;color:var(--mut)}.mrow b{width:44px;text-align:right}
+.mbar{flex:1;height:10px;background:#0f1115;border-radius:6px;overflow:hidden}.mbar i{display:block;height:100%}
+#sinfo{white-space:pre-line;font-size:14px;margin:12px 0}
 .cbox{width:100%;max-width:440px;max-height:92vh;overflow:auto;background:#191c23;border-radius:18px 18px 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom))}
 .chead{display:flex;align-items:center;justify-content:space-between}
 .chead b{font-size:30px;color:var(--acc)}
@@ -93,6 +106,14 @@ body.live #vnote{font-size:26px}
     <ul id="results" class="list"></ul>
     <h2>Recentes</h2>
     <ul id="recent" class="list"></ul>
+    <details class="about">
+      <summary>Sobre e privacidade</summary>
+      <p>O áudio do microfone é analisado só no seu aparelho: não é gravado nem enviado.</p>
+      <p>Ao buscar, o nome ou link que você digitou vai para a função de busca (Supabase), que consulta o Cifra Club. Prints são lidos no aparelho; o leitor e o idioma são baixados de um CDN na primeira vez.</p>
+      <p>As cifras em "Recentes", seu alcance de voz e suas preferências ficam só neste aparelho.</p>
+      <p>As cifras pertencem ao Cifra Club e aos autores; use para estudo pessoal. App independente, sem vínculo com o Cifra Club.</p>
+      <button id="wipe" class="btn sm">Apagar dados deste aparelho</button>
+    </details>
   </div>
 </div>
 
@@ -118,9 +139,11 @@ body.live #vnote{font-size:26px}
         <div id="vnote" class="big">–</div>
         <div id="vbar"><i id="vneedle"></i></div>
         <div id="vtag" class="muted">Cante…</div>
+        <div id="vguide"></div>
         <small id="vtarget"></small>
         <canvas id="vtrail" aria-label="Trilha da sua afinação"></canvas>
-        <div class="vrow"><span id="vscore" class="muted">Afinação: –</span><button id="vmore" class="chip sm">⚙ Voz</button></div>
+        <div class="vrow"><button id="vplay" class="chip sm">🔊 Nota alvo</button><button id="vton" class="chip sm">🔊 Tônica</button><button id="vpts" class="chip sm">🏆 Pontuação</button></div>
+        <div class="vrow"><span id="vscore" class="muted">Assertividade: –</span><button id="vmore" class="chip sm">⚙ Voz</button></div>
         <div id="vextra" hidden>
           <div class="vrow"><label class="muted">Tolerância
             <select id="vtol"><option value="30">Iniciante ±30¢</option><option value="20">Normal ±20¢</option><option value="10">Afiado ±10¢</option></select></label></div>
@@ -148,6 +171,15 @@ body.live #vnote{font-size:26px}
     <div class="crow"><button id="cprev" class="chip">‹</button><span id="cvar" class="muted"></span><button id="cnext" class="chip">›</button></div>
     <div id="cinfo" class="muted"></div>
     <button id="cmark" class="btn pri" style="width:100%">Marcar posição aqui</button>
+  </div>
+</div>
+<div id="sdlg" hidden>
+  <div class="cbox" role="dialog" aria-label="Pontuação">
+    <div class="chead"><b>Pontuação</b><button id="sclose" class="ib" aria-label="Fechar">✕</button></div>
+    <div id="sbig">–</div><div id="sgrade"></div>
+    <div id="smeters"></div>
+    <div id="sinfo" class="muted"></div>
+    <div class="vrow"><button id="sreset" class="btn" style="flex:1">Zerar e cantar de novo</button><button id="sclose2" class="btn pri" style="flex:1">Fechar</button></div>
   </div>
 </div>
 <div id="toast"></div>
@@ -505,8 +537,37 @@ body.live #vnote{font-size:26px}
     return out;
   }
 
+  // Nota do tom mais próxima de uma altura (MIDI com fração). diff = alvo - cantado, em semitons.
+  function nearestScaleNote(midiF, pcs) {
+    let best = null;
+    const base = Math.round(midiF);
+    for (let m = base - 7; m <= base + 7; m++) {
+      if (!pcs.includes(((m % 12) + 12) % 12)) continue;
+      const d = m - midiF;
+      if (!best || Math.abs(d) < Math.abs(best.diff)) best = { midi: m, diff: d };
+    }
+    return best;
+  }
+  // Texto de direção para chegar na nota alvo.
+  function guidance(diff, tolCents) {
+    const c = Math.abs(diff) * 100;
+    if (c <= tolCents) return { hit: true, dir: 0, how: 'nota certa' };
+    const dir = diff > 0 ? 1 : -1;
+    const verb = dir > 0 ? 'suba' : 'desça';
+    const st = Math.abs(diff);
+    const how = st < 0.75 ? verb + ' só um pouco (' + Math.round(c) + '¢)' : verb + ' ~' + Math.round(st) + (Math.round(st) === 1 ? ' semitom' : ' semitons');
+    return { hit: false, dir, how };
+  }
+  function gradeOf(p) {
+    if (p >= 90) return { stars: 5, label: 'Excelente!' };
+    if (p >= 75) return { stars: 4, label: 'Muito bom' };
+    if (p >= 60) return { stars: 3, label: 'Bom' };
+    if (p >= 40) return { stars: 2, label: 'Continue treinando' };
+    return { stars: 1, label: 'Vamos praticar' };
+  }
+
   const api = {
-    noteIndex, parseChord, chordTones, transposeChord, freqToNote, detectPitch,
+    nearestScaleNote, guidance, gradeOf, noteIndex, parseChord, chordTones, transposeChord, freqToNote, detectPitch,
     chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
     pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality,
   };
@@ -529,7 +590,8 @@ body.live #vnote{font-size:26px}
     pitchHist: [], lastVoice: 0, wake: null,
     nextIdx: -1, dlg: null, ch: {}, uniq: [], hintN: 0,
     tol: 20, trail: [], stab: { m: null, c: 0 }, sess: [], cap: null, shift: 0,
-    sc: { on: 0, total: 0, byPos: {}, recent: [] },
+    sc: { on: 0, hit: 0, key: 0, dev: 0, total: 0, byPos: {}, recent: [] },
+    tgt: null, mute: 0, out: null,
   };
 
   function toast(msg) {
@@ -852,6 +914,8 @@ body.live #vnote{font-size:26px}
 
   function tick() {
     const A = S.audio; if (!A) return;
+    const muted = performance.now() < S.mute; // tocando o som de referência: não escutar
+    if (muted) { S.pitchHist = []; if (S.voice) voiceFrame(null); return; }
     if (S.listen && S.chords.length) {
       A.an.getFloatFrequencyData(A.spec);
       const r = chromaFromSpectrum(A.spec, A.ctx.sampleRate, A.an.fftSize);
@@ -900,16 +964,23 @@ body.live #vnote{font-size:26px}
   // Chamado a cada 100 ms com a frequência suavizada da voz (ou null se não há canto).
   function voiceFrame(f) {
     const now = performance.now();
-    let n = null;
+    let n = null, tg = null;
     if (f) {
       n = freqToNote(f);
       const ok = Math.abs(n.cents) <= S.tol;
-      S.trail.push({ m: 69 + 12 * Math.log2(f / 440), ok, mid: Math.abs(n.cents) <= 2 * S.tol });
-      // placar
+      const mf = 69 + 12 * Math.log2(f / 440);
+      tg = nearestScaleNote(mf, scalePcs());
+      const gd = guidance(tg.diff, S.tol);
+      S.tgt = { midi: tg.midi, t: now };
+      S.trail.push({ m: mf, ok, mid: Math.abs(n.cents) <= 2 * S.tol, tg: tg.midi });
+      // placar: afinação (perto de qualquer semitom) e assertividade (perto de uma nota do tom)
       S.sc.total++; if (ok) S.sc.on++;
-      S.sc.recent.push(ok ? 1 : 0); if (S.sc.recent.length > 100) S.sc.recent.shift();
+      if (gd.hit) S.sc.hit++;
+      if (scalePcs().includes(n.pc)) S.sc.key++;
+      S.sc.dev += Math.min(100, Math.abs(tg.diff) * 100);
+      S.sc.recent.push(gd.hit ? 1 : 0); if (S.sc.recent.length > 100) S.sc.recent.shift();
       const p = S.follow.pos;
-      if (p >= 0) { const b = S.sc.byPos[p] || (S.sc.byPos[p] = { on: 0, total: 0 }); b.total++; if (ok) b.on++; }
+      if (p >= 0) { const b = S.sc.byPos[p] || (S.sc.byPos[p] = { on: 0, total: 0 }); b.total++; if (gd.hit) b.on++; }
       // nota estável (segurada por ~300 ms): alimenta alcance e sugestão de tom
       if (S.stab.m === n.midi) S.stab.c++; else S.stab = { m: n.midi, c: 1 };
       if (S.stab.c >= 3) {
@@ -921,16 +992,19 @@ body.live #vnote{font-size:26px}
       S.stab = { m: null, c: 0 };
     }
     if (S.trail.length > 60) S.trail.shift();
-    showVoice(f, n);
+    showVoice(f, n, tg);
     drawTrail();
     showScore();
     updateCapture(now);
   }
 
-  function showVoice(f, n) {
-    const note = $('#vnote'), needle = $('#vneedle'), tag = $('#vtag'), tg = $('#vtarget');
+  function showVoice(f, n, target) {
+    const note = $('#vnote'), needle = $('#vneedle'), tag = $('#vtag'), tg = $('#vtarget'), gl = $('#vguide');
     tg.textContent = 'Notas do tom ' + keyName() + ': ' + scalePcs().map((p) => SHARP[p]).join(' · ');
-    if (!f) { note.textContent = '–'; needle.style.left = '50%'; tag.textContent = 'Cante…'; tag.className = 'muted'; return; }
+    if (!f) { note.textContent = '–'; needle.style.left = '50%'; tag.textContent = 'Cante…'; tag.className = 'muted'; gl.textContent = ''; return; }
+    const gd = guidance(target.diff, S.tol);
+    gl.className = gd.hit ? 'ok' : Math.abs(target.diff) * 100 <= 2 * S.tol ? 'mid' : 'bad';
+    gl.textContent = gd.hit ? '✔ Nota certa: ' + midiName(target.midi) : '🎯 Alvo ' + midiName(target.midi) + ' → ' + gd.how;
     const c = Math.max(-50, Math.min(50, n.cents));
     needle.style.left = 50 + c + '%';
     note.textContent = n.name + n.octave;
@@ -970,6 +1044,12 @@ body.live #vnote{font-size:26px}
       g.fillStyle = '#9db8ff';
       g.fillText(midiName(m), 3 * dpr, Y(m) - 2 * dpr);
     }
+    // nota alvo atual (linha tracejada branca)
+    const last = S.trail[S.trail.length - 1];
+    if (last && last.tg != null) {
+      g.save(); g.setLineDash([6 * dpr, 5 * dpr]); g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5 * dpr;
+      g.beginPath(); g.moveTo(0, Y(last.tg)); g.lineTo(W, Y(last.tg)); g.stroke(); g.restore();
+    }
     // linha da voz
     const step = W / 59;
     g.lineWidth = 3 * dpr; g.lineCap = 'round';
@@ -987,30 +1067,88 @@ body.live #vnote{font-size:26px}
   function showScore() {
     const s = S.sc;
     const el = $('#vscore');
-    if (!s.total) { el.textContent = 'Afinação: –'; return; }
-    const all = Math.round((100 * s.on) / s.total);
+    if (!s.total) { el.textContent = 'Assertividade: –'; return; }
+    const all = Math.round((100 * s.hit) / s.total);
     const rec = s.recent.length ? Math.round((100 * s.recent.reduce((a, b) => a + b, 0)) / s.recent.length) : all;
-    el.textContent = 'Afinação: ' + all + '% · últimos 10 s: ' + rec + '%';
+    el.textContent = 'Assertividade: ' + all + '% · últimos 10 s: ' + rec + '%';
   }
 
-  function scoreSummary() {
+  // Pop-up de pontuação. auto=true: aberto ao parar (só se cantou o bastante).
+  function scoreSummary() { openScore(true); }
+  function openScore(auto) {
     const s = S.sc;
-    if (s.total < 30) return;
-    let worst = null;
+    if (s.total < 30 && auto) return;
+    const el = $('#sdlg');
+    if (!s.total) {
+      $('#sbig').textContent = '–'; $('#sbig').style.color = ''; $('#sgrade').textContent = 'Cante um pouco para ver sua pontuação.';
+      $('#smeters').innerHTML = ''; $('#sinfo').textContent = '';
+      el.hidden = false; return;
+    }
+    const P = (x) => Math.round((100 * x) / s.total);
+    const hit = P(s.hit), tune = P(s.on), inkey = P(s.key);
+    const gr = gradeOf(hit);
+    $('#sbig').textContent = hit + '%'; $('#sbig').style.color = 'hsl(' + hueOf(hit / 100) + ' 75% 55%)';
+    $('#sgrade').textContent = '★'.repeat(gr.stars) + '☆'.repeat(5 - gr.stars) + '  ' + gr.label;
+    const row = (name, v) => '<div class="mrow"><span>' + name + '</span><div class="mbar"><i style="width:' + v + '%;background:hsl(' + hueOf(v / 100) + ' 75% 50%)"></i></div><b>' + v + '%</b></div>';
+    $('#smeters').innerHTML = row('Assertividade', hit) + row('Afinação', tune) + row('Dentro do tom', inkey);
+    let worst = null, best = null;
     Object.keys(s.byPos).forEach((k) => {
-      const b = s.byPos[k];
-      if (b.total < 10) return;
+      const b = s.byPos[k]; if (b.total < 10 || !S.chords[k]) return;
       const p = b.on / b.total;
       if (!worst || p < worst.p) worst = { p, k: +k };
+      if (!best || p > best.p) best = { p, k: +k };
     });
-    let msg = 'Afinação: ' + Math.round((100 * s.on) / s.total) + '%';
-    if (worst && S.chords[worst.k]) msg += ' · trecho mais difícil: acorde ' + S.chords[worst.k] + ' (' + Math.round(worst.p * 100) + '%)';
-    toast(msg);
+    const lines = ['Tempo cantando: ' + Math.round(s.total / 10) + ' s · desvio médio do alvo: ' + Math.round(s.dev / s.total) + '¢'];
+    if (worst && best && worst.k !== best.k) {
+      lines.push('Melhor trecho: acorde ' + S.chords[best.k] + ' (' + Math.round(best.p * 100) + '%)');
+      lines.push('Mais difícil: acorde ' + S.chords[worst.k] + ' (' + Math.round(worst.p * 100) + '%)');
+    }
+    lines.push(inkey < 70 ? 'Dica: muitas notas fora do tom. Use "🔊 Nota alvo" para ouvir a nota antes de cantar.' : tune < 70 ? 'Dica: você está no tom, mas oscilando. Segure cada nota com calma.' : 'Dica: tente a tolerância "Afiado" em ⚙ Voz.');
+    $('#sinfo').textContent = lines.join('\n');
+    el.hidden = false;
+  }
+  function closeScore() { $('#sdlg').hidden = true; }
+
+  // Som de referência (seno suave) para achar a nota. O microfone fica mudo enquanto toca.
+  function playTone(midi, dur) {
+    dur = dur || 1.6;
+    const AC = root.AudioContext || root.webkitAudioContext;
+    const ctx = (S.audio && S.audio.ctx) || S.out || (S.out = new AC());
+    try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) { /* ok */ }
+    const f = 440 * Math.pow(2, (midi - 69) / 12), t0 = ctx.currentTime;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.3, t0 + 0.03);
+    g.gain.setValueAtTime(0.3, t0 + dur - 0.25); g.gain.linearRampToValueAtTime(0, t0 + dur);
+    [[1, 1], [2, 0.25], [3, 0.08]].forEach((h) => {
+      const o = ctx.createOscillator(), gg = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f * h[0]; gg.gain.value = h[1];
+      o.connect(gg); gg.connect(g); o.start(t0); o.stop(t0 + dur);
+    });
+    g.connect(ctx.destination);
+    S.mute = performance.now() + dur * 1000 + 300;
+    toast('🔊 ' + midiName(midi));
+  }
+  function centreMidi() {
+    const v = S.sess.length ? median(S.sess.slice(-60)) : S.range && S.range.lo != null ? (S.range.lo + S.range.hi) / 2 : 60;
+    return v;
+  }
+  function playTarget() {
+    const fresh = S.tgt && performance.now() - S.tgt.t < 4000;
+    if (fresh) return playTone(S.tgt.midi);
+    playTonic();
+  }
+  function playTonic() {
+    const t = (S.key.tonic + S.tr + 120) % 12;
+    const c = centreMidi();
+    let m = Math.round(c);
+    for (let d = 0; d < 12; d++) { if ((((m + d) % 12) + 12) % 12 === t) { m = m + d; break; } }
+    if (m - c > 6) m -= 12;
+    playTone(m);
   }
 
   function resetVoiceSession() {
     S.trail = []; S.stab = { m: null, c: 0 }; S.sess = []; S.cap = null; S.shift = 0;
-    S.sc = { on: 0, total: 0, byPos: {}, recent: [] };
+    S.sc = { on: 0, hit: 0, key: 0, dev: 0, total: 0, byPos: {}, recent: [] }; S.tgt = null;
     $('#vapply').hidden = true; $('#vmsg').textContent = '';
     showScore();
   }
@@ -1114,11 +1252,22 @@ body.live #vnote{font-size:26px}
     S.tol = LS.get('cl_tol', 20); $('#vtol').value = String(S.tol);
     S.range = LS.get('cl_range', null); showRange();
     $('#vtol').onchange = (e) => { S.tol = +e.target.value; LS.set('cl_tol', S.tol); };
+    $('#vplay').onclick = playTarget;
+    $('#vton').onclick = playTonic;
+    $('#vpts').onclick = () => openScore(false);
+    $('#sclose').onclick = closeScore; $('#sclose2').onclick = closeScore;
+    $('#sreset').onclick = () => { resetVoiceSession(); closeScore(); toast('Pontuação zerada.'); };
+    $('#sdlg').addEventListener('click', (e) => { if (e.target.id === 'sdlg') closeScore(); });
     $('#vmore').onclick = () => { const x = $('#vextra'); x.hidden = !x.hidden; };
     $('#vlo').onclick = () => startCapture('lo');
     $('#vhi').onclick = () => startCapture('hi');
     $('#vtone').onclick = suggestTone;
     $('#vapply').onclick = applyTone;
+    $('#wipe').onclick = () => {
+      if (!confirm('Apagar cifras recentes, alcance de voz e preferências deste aparelho?')) return;
+      ['cl_recent', 'cl_range', 'cl_tol'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* ok */ } });
+      S.range = null; S.tol = 20; $('#vtol').value = '20'; showRange(); renderRecent(); toast('Dados apagados.');
+    };
     renderRecent();
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   }
