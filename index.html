@@ -308,22 +308,59 @@ body.live #vnote{font-size:26px}
     return s;
   }
 
-  // Decide se o violão avançou para um dos próximos acordes. state: { pos, cand, votes }
+  // Próximo acorde DIFERENTE do atual (ignora os que não sei montar, como se já tivessem passado).
+  function nextDistinct(chords, pos, from) {
+    const ref = chords[pos];
+    for (let i = (from == null ? pos : from) + 1; i < chords.length; i++) {
+      if (chords[i] !== ref && chordTemplate(chords[i])) return i;
+    }
+    return -1;
+  }
+
+  // Decide se o violão avançou. Segue a ORDEM da cifra:
+  //  - normal: só o próximo acorde diferente pode virar o atual;
+  //  - pulo (raro): o seguinte a ele só vale se o som for muito claro, durar ~1,5 s e nem o acorde atual
+  //    nem o próximo estiverem soando (ou seja, as intermediárias realmente ficaram para trás);
+  //  - no começo (ainda sem posição): qualquer um dos primeiros acordes.
+  // state: { pos, cand, votes, skip }
   function followStep(state, chords, chroma, opts) {
     opts = opts || {};
-    const look = opts.look || 4, minScore = opts.minScore || 0.7, margin = opts.margin || 0.08, need = opts.votes || 2;
-    const lo = Math.max(0, state.pos), hi = Math.min(chords.length - 1, Math.max(0, state.pos) + look);
-    let best = -1, bs = 0;
-    for (let k = lo; k <= hi; k++) {
-      const s = chordScore(chroma, chords[k]);
-      if (s > bs + 0.02) { bs = s; best = k; }
+    const minScore = opts.minScore || 0.7, margin = opts.margin || 0.08, need = opts.votes || 2;
+    const vote = (idx, n) => {
+      if (state.cand === idx) state.votes++; else { state.cand = idx; state.votes = 1; }
+      if (state.votes >= n) { state.pos = idx; state.cand = -1; state.votes = 0; state.skip = 0; return true; }
+      return false;
+    };
+
+    if (state.pos < 0) {                                   // começo da música
+      let best = -1, bs = 0;
+      for (let k = 0; k < Math.min(chords.length, opts.look || 4); k++) {
+        const sc = chordScore(chroma, chords[k]);
+        if (sc > bs + 0.02) { bs = sc; best = k; }
+      }
+      if (best >= 0 && bs >= minScore) return vote(best, need + 1);
+      state.cand = -1; state.votes = 0;
+      return false;
     }
-    const cur = state.pos >= 0 ? chordScore(chroma, chords[state.pos]) : 0;
-    const changed = best >= 0 && best !== state.pos && (state.pos < 0 || chords[best] !== chords[state.pos]);
-    if (changed && bs >= minScore && bs > cur + margin) {
-      if (state.cand === best) state.votes++; else { state.cand = best; state.votes = 1; }
-      if (state.votes >= need) { state.pos = best; state.cand = -1; state.votes = 0; return true; }
-    } else { state.cand = -1; state.votes = 0; }
+
+    const n1 = nextDistinct(chords, state.pos);
+    if (n1 < 0) return false;
+    const cur = chordScore(chroma, chords[state.pos]);
+    const s1 = chordScore(chroma, chords[n1]);
+
+    if (s1 >= minScore && s1 > cur + margin) { state.skip = 0; return vote(n1, need); }
+    state.cand = -1; state.votes = 0;
+
+    const n2 = nextDistinct(chords, state.pos, n1);
+    if (n2 >= 0) {
+      const s2 = chordScore(chroma, chords[n2]);
+      if (s2 >= 0.85 && s2 > s1 + 0.25 && cur < 0.5 && s1 < 0.5) {
+        state.skip = (state.skip || 0) + 1;
+        if (state.skip >= 15) { state.pos = n2; state.skip = 0; return true; }
+        return false;
+      }
+    }
+    state.skip = 0;
     return false;
   }
 
