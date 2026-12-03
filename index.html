@@ -187,7 +187,7 @@ body.letra #hud{max-height:40vh}
   </header>
   <div id="tools" class="tools">
     <span class="muted">Tom</span> <b id="keyl"></b>
-    <button id="trm" class="ib">−</button><button id="trp" class="ib">+</button>
+    <button id="trm" class="ib">−</button><button id="trp" class="ib">+</button> <button id="trr" class="chip sm" hidden>Acordes originais</button>
     <span class="sp"></span>
     <button id="fm" class="ib">A−</button><button id="fp" class="ib">A+</button>
   </div>
@@ -216,7 +216,7 @@ body.letra #hud{max-height:40vh}
         </div>
         <div id="vguide"></div>
         <small id="vtarget"></small>
-        <div class="vrow"><button id="vcal" class="chip sm">Calibrar tom</button><button id="vlyr" class="chip sm">Modo letra</button></div>
+        <div class="vrow"><button id="vcal" class="chip sm">Calibrar tom</button><button id="vlyr" class="chip sm">Modo letra</button><button id="vorig" class="chip sm" hidden>Acordes originais</button></div>
         <div class="vrow" id="vrowp"><button id="vplay" class="chip sm">Ouvir nota alvo</button><button id="vton" class="chip sm">Ouvir tônica</button><button id="vpts" class="chip sm">Pontuação</button></div>
         <div class="vrow" id="vrows"><span id="vscore" class="muted">Assertividade: –</span><button id="vmore" class="chip sm">Ajustes da voz</button></div>
         <div id="vextra" hidden>
@@ -912,6 +912,7 @@ body.letra #hud{max-height:40vh}
     if (S.lyr && S.lyr.cur != null) markLyric(S.lyr.cur, false);
     const kn = transposeChord(S.key.label.replace(/m$/, ''), S.tr) + (/m$/.test(S.key.label) ? 'm' : '');
     $('#keyl').textContent = S.tr ? kn + ' (' + (S.tr > 0 ? '+' : '') + S.tr + ')' : kn;
+    $('#trr').hidden = $('#vorig').hidden = !S.tr;
     paintPos();
   }
 
@@ -1606,6 +1607,7 @@ body.letra #hud{max-height:40vh}
       if (v !== null) { LS.set('cl_api', v.trim()); toast('Salvo.'); }
     };
     $('#back').onclick = () => { stopLive(); show('home'); };
+    $('#trr').onclick = $('#vorig').onclick = () => { S.tr = 0; S.shift = 0; S.sess = []; $('#vapply').hidden = true; renderSheet(); toast('Acordes originais restaurados.'); };
     $('#trm').onclick = () => { S.tr = Math.max(-11, S.tr - 1); renderSheet(); };
     $('#trp').onclick = () => { S.tr = Math.min(11, S.tr + 1); renderSheet(); };
     $('#fm').onclick = () => { S.fs = Math.max(10, S.fs - 1); $('#sheet').style.fontSize = S.fs + 'px'; };
