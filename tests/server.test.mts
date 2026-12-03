@@ -1,7 +1,7 @@
 // Teste do parser da função (HTML fictício no formato esperado do Cifra Club).
 // Rodar com: node --experimental-strip-types tests/server.test.ts
 import assert from "node:assert";
-import { cleanUrl, parseCifraHtml, extractSongLinks, parseSolr, originAllowed, corsHeaders, rateLimited } from "../supabase/functions/cifra/index.ts";
+import { cleanUrl, parseCifraHtml, extractSongLinks, parseSolr, parseSuggest, parseArtistSongs, parseTotal, originAllowed, corsHeaders, rateLimited } from "../supabase/functions/cifra/index.ts";
 
 const html = `<html><head><meta property="og:title" content="Musica Teste - Artista Teste - Cifra Club"></head><body>
 <h2 class="u-srOnly">Menu principal</h2><h1 class="t1">Musica Teste</h1>
@@ -54,3 +54,17 @@ assert.strictEqual(rateLimited(hits, "1.1.1.1", 2000), true);
 assert.strictEqual(rateLimited(hits, "2.2.2.2", 2000), false);          // outro IP não é afetado
 assert.strictEqual(rateLimited(hits, "1.1.1.1", 1000 + 60_001), false);   // janela nova
 console.log("server ok");
+
+// sugestões e lista de músicas do artista
+const sg = parseSuggest('({"response":{"docs":[{"t":"1","m":"Titãs","d":"titas"},{"t":"2","m":"Epitáfio","a":"Titãs","d":"titas","u":"epitafio"},{"t":"1","m":"x","d":"a/b"}]}})');
+assert.deepStrictEqual(sg.artists, [{ name: "Titãs", slug: "titas" }]);
+assert.deepStrictEqual(sg.songs, [{ title: "Epitáfio", artist: "Titãs", url: "https://www.cifraclub.com.br/titas/epitafio/" }]);
+assert.deepStrictEqual(parseSuggest("lixo"), { artists: [], songs: [] });
+const row = (sl: string, t: string) => `<div><a href="/titas/${sl}/"><div><p class="_5QAC primaryLabel">${t}</p></div></a><a href="/titas/${sl}/?autoplay=true">play</a></div>`;
+const page = `<h1>187 resultados para Titãs</h1>${row("epitafio", "Epit&aacute;fio".replace("&aacute;", "á"))}${row("flores", "Flores")}<a href="/titas/discografia/">x</a>${row("epitafio", "Epitáfio")}`;
+assert.deepStrictEqual(parseArtistSongs(page, "titas").map((x) => x.title), ["Epitáfio", "Flores"]);   // sem repetir, sem links de discografia
+assert.strictEqual(parseArtistSongs(page, "titas")[0].url, "https://www.cifraclub.com.br/titas/epitafio/");
+assert.strictEqual(parseTotal(page), 187);
+const ver = `<a href="/titas/epitafio/"><p class="x primaryLabel"><span class="a">Epitáfio</span><span><i></i></span></p></a>`;   // música verificada: título dentro de <span>
+assert.deepStrictEqual(parseArtistSongs(ver, "titas").map((x) => x.title), ["Epitáfio"]);
+console.log("ok - sugestões e lista do artista");

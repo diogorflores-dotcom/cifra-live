@@ -282,6 +282,7 @@ t('recognitionQuality', () => {
   const st = { pos: -1, miss: 0 };
   let r = L.lyricStep(st, idx, L.normWords('gato azul dorme')); assert.strictEqual(r.line, 0);
   r = L.lyricStep(st, idx, L.normWords('chove muito forte')); assert.strictEqual(r.line, 1);
+  assert.ok(r.hits.length >= 3 && r.hits.every((h) => h.kind === 2));      // iguais = verde
   assert.strictEqual(L.lyricStep(st, idx, L.normWords('banana laranja')), null);          // ruído não move
   r = L.lyricStep(st, idx, L.normWords('violão canta baixinho')); assert.strictEqual(r.line, 2);  // acento ok
   r = L.lyricStep(st, idx, L.normWords('o gato azul dorme na janela')); assert.strictEqual(r.line, 3); // repetição: pega a da frente
@@ -289,9 +290,81 @@ t('recognitionQuality', () => {
   // palavra errada no meio e palavra curta não atrapalham
   const st2 = { pos: -1, miss: 0 };
   r = L.lyricStep(st2, idx, L.normWords('gato azul dormi na janela')); assert.strictEqual(r.line, 0);
+  assert.ok(r.hits.some((h) => h.kind === 1) && r.hits.some((h) => h.kind === 2));   // 'dormi' ~ 'dorme' = amarelo
   // perdeu o fio: depois de várias falhas, procura na música toda
   const st3 = { pos: 5, miss: 0 };
   for (let k = 0; k < 4; k++) assert.strictEqual(L.lyricStep(st3, idx, L.normWords('xyzzy qwerty')), null);
   r = L.lyricStep(st3, idx, L.normWords('chove muito forte sobre')); assert.strictEqual(r.line, 1);
+  // letra + acordes: pula o acorde só se a letra foi bem além ou voltou; sem violão, sempre acompanha
+  assert.strictEqual(L.lyricJump(4, 5, true), 5);       // a letra também puxa o acorde para frente
+  assert.strictEqual(L.lyricJump(10, 9, true), null);   // letra ainda no acorde anterior: o violão manda
+  assert.strictEqual(L.lyricJump(4, 4, true), null);
+  assert.strictEqual(L.lyricJump(4, 9, true), 9);       // letra pulou para a frente
+  assert.strictEqual(L.lyricJump(10, 2, true), 2);      // repetiu um trecho
+  assert.strictEqual(L.lyricJump(-1, 3, true), 3);
+  assert.strictEqual(L.lyricJump(4, 5, false), 5);
+  assert.strictEqual(L.lyricJump(4, null, true), null);
 }
+
+// ---- tablatura ----
+{
+  const tab = ['E|-0--------1-0-------|', 'B|---3-1-------------|', 'G|-------2-----0-----|', 'D|-------2-----0-----|', 'A|-------0-----2-----|', 'E|-------------3-----|'];
+  const texts = ['Parte 1 de 2', null, ...tab, '', 'E|-5\\3-3---X-----|'];
+  const bl = L.parseTabs(texts);
+  assert.strictEqual(bl.length, 1);                                  // a linha sozinha não é um bloco
+  assert.strictEqual(bl[0].start, 2); assert.strictEqual(bl[0].end, 7); assert.strictEqual(bl[0].size, 6);
+  assert.deepStrictEqual(bl[0].tuning, [64, 59, 55, 50, 45, 40]);     // E4 B3 G3 D3 A2 E2
+  const ev = bl[0].events;
+  assert.strictEqual(ev[0].midis[0], 64);                            // E|-0: corda E aguda solta
+  assert.deepStrictEqual(ev[1].midis, [62]);                         // B|3 => D4
+  assert.deepStrictEqual(ev.find((e) => e.midis.length === 4).midis, [43, 47, 50, 55]);   // G (3 2 0 0 0 3)
+  assert.deepStrictEqual(ev[3].midis, [45, 52, 57]);                                         // Am
+  assert.ok(L.isTabLine('E|-----X---------X---------X---------X------|') && !L.isTabLine('Parte 1 de 8') && !L.isTabLine('Vocês esperam uma intervenção'));
+  // números de duas casas
+  const b2 = L.parseTabs(['e|--12--|', 'B|------|', 'G|------|', 'D|------|', 'A|------|', 'E|--10--|']);
+  assert.deepStrictEqual(b2[0].events[0].midis, [50, 76].sort((a, b) => a - b)); assert.strictEqual(b2[0].events[0].w, 2);
+  // afinação alternativa (Drop D): corda grave rotulada D
+  const b3 = L.parseTabs(['E|--0---|', 'B|------|', 'G|------|', 'D|------|', 'A|------|', 'D|--0---|']);
+  assert.strictEqual(b3[0].tuning[5], 38);
+
+  // repetições "(x4)" ao lado da tablatura
+  assert.strictEqual(L.tabRepeat('D|---2-2---|  (x4)'), 4); assert.strictEqual(L.tabRepeat('D|---2-2---| 11x'), 11);
+  assert.strictEqual(L.tabRepeat('D|---2-2---|'), 0); assert.strictEqual(L.tabRepeat('A|-0-2-3-x3'), 0);   // x de abafado dentro da tab não conta
+  const rb = L.parseTabs(['E|----0-0-0-0-----|', 'B|----1-1-1-1-----|', 'G|----2-2-2-2-----|', 'D|----2-2-2-2-----| (x4)', 'A|-0-2-3-0-0-0-0---|', 'E|-----------------|']);
+  assert.strictEqual(rb.length, 1); assert.strictEqual(rb[0].rep, 4);                  // a linha com (x4) continua sendo da tablatura
+  assert.strictEqual(L.parseTabs(['E|-0-0-0-0-----|', 'B|-1-1-1-1-----|', 'G|-2-2-2-2-----|', 'D|-2-2-2-2-----|', 'A|-0-0-0-0-----|', 'E|--------------|'])[0].rep, 1);
+
+  // pontuação no espectro e avanço sequencial
+  const sr = 48000, N = 16384, hz = sr / N;
+  const spec = (midis, amp = 0) => {
+    const db = new Float32Array(N / 2).fill(-110);
+    midis.forEach((m) => { const f = 440 * Math.pow(2, (m - 69) / 12); for (let h = 1; h <= 5; h++) { const k = Math.round((f * h) / hz); if (k < db.length) db[k] = Math.max(db[k], -30 - 6 * (h - 1) + amp); } });
+    return db;
+  };
+  assert.ok(L.tabScore(spec([64]), sr, N, [64]) === 1);               // a nota certa
+  assert.ok(L.tabScore(spec([62]), sr, N, [64]) === 0);               // outra nota: nada
+  assert.ok(L.tabScore(spec([45, 52, 57]), sr, N, [45, 52, 57]) === 1);
+  assert.ok(L.tabScore(new Float32Array(N / 2).fill(-110), sr, N, [64]) === 0);   // silêncio
+  const evs = [{ midis: [64] }, { midis: [62] }, { midis: [62] }, { midis: [55] }, { midis: [45, 52, 57] }];
+  const st = { i: -1 };
+  assert.strictEqual(L.tabStep(st, evs, spec([64]), sr, N, false), 0);
+  assert.strictEqual(L.tabStep(st, evs, spec([64]), sr, N, false), null);      // ainda soando a mesma: não anda
+  assert.strictEqual(L.tabStep(st, evs, spec([62]), sr, N, false), 1);
+  assert.strictEqual(L.tabStep(st, evs, spec([62]), sr, N, false), null);      // nota repetida sem ataque novo: espera
+  assert.strictEqual(L.tabStep(st, evs, spec([62]), sr, N, true), 2);          // com ataque novo: anda
+  assert.strictEqual(L.tabStep(st, evs, spec([45, 52, 57]), sr, N, false), 4); // errou o 55: pula até 2 notas à frente
+
+  // modo misto: ordem dos trechos (cabeçalhos [..], acorde sobre a tab, blocos seguidos)
+  const tb = ['E|-0-----|', 'B|-------|', 'G|-------|', 'D|-2-3---|', 'A|-0-----|', 'E|-------|'];
+  const mt = ['[Intro]', null, 'Sossega minha boca', '', '[Tab - Final]', '', ...tb, '', null, ...tb, '[Refrão]', null, 'la la la'];
+  const mc = mt.map((t, i) => (t == null ? [i === 1 ? 0 : i === 15 ? 1 : 2] : []));
+  mc[1] = [0, 1]; mc[15] = [2]; mc[mt.length - 2] = [3, 4];
+  const mx = L.mixSegments(mt, mc, L.parseTabs(mt));
+  assert.deepStrictEqual(mx.segs.map((g) => g.k), ['ch', 'tab', 'ch']);
+  assert.deepStrictEqual(mx.segs[0].ci, [0, 1]); assert.strictEqual(mx.segs[0].name, 'Intro');
+  assert.strictEqual(mx.segs[1].name, 'Tab - Final'); assert.deepStrictEqual(mx.segs[1].bi, [0, 1]); assert.deepStrictEqual(mx.segs[1].ci, [2]);   // 2 blocos seguidos + acorde sobre o 2º
+  assert.deepStrictEqual(mx.segs[2].ci, [3, 4]); assert.strictEqual(mx.segOfChord[2], 1); assert.strictEqual(mx.segOfBlock[1], 1);
+  assert.deepStrictEqual(L.mixSegments(['E', 'letra'], [[0], []], []).segs.map((g) => g.k), ['ch']);   // sem tab: um trecho só
+}
+
 console.log(`\n${n} grupos de testes passaram`);
