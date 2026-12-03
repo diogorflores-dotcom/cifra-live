@@ -258,4 +258,18 @@ t('recognitionQuality', () => {
   assert.ok(/semitons/.test(L.guidance(-2, 20).how));
   assert.strictEqual(L.gradeOf(95).stars, 5); assert.strictEqual(L.gradeOf(10).stars, 1);
 }
+// calibração de tom: cantou em D, cifra em C -> +2
+{
+  const C = [0, 2, 4, 5, 7, 9, 11];
+  const sungD = [62, 64, 66, 67, 69, 71, 73, 69, 66, 62, 64, 66, 69, 67, 64, 62, 66, 69, 71, 73];
+  let r = L.calibrateShift(sungD, C);
+  assert.strictEqual(r.shift, 2); assert.strictEqual(r.conf, 'alta');
+  const sungC = [60, 62, 64, 65, 67, 69, 71, 67, 64, 60, 62, 64, 67, 65, 62, 60, 64, 67, 69, 71];
+  r = L.calibrateShift(sungC, C); assert.strictEqual(r.shift, 0);
+  // cantou uma oitava acima: mesmo resultado (só classes de nota importam)
+  assert.strictEqual(L.calibrateShift(sungD.map((m) => m + 12), C).shift, 2);
+  // poucas notas diferentes: confiança não é alta
+  assert.notStrictEqual(L.calibrateShift([62, 62, 64, 64, 62], C).conf, 'alta');
+  assert.strictEqual(L.calibrateShift([], C), null);
+}
 console.log(`\n${n} grupos de testes passaram`);
