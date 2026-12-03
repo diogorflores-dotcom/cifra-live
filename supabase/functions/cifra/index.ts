@@ -3,6 +3,8 @@
 //
 // GET ?url=<link do cifraclub>   -> { title, artist, url, text }
 // GET ?q=<nome da música>        -> { results: [{ title, artist, url }] }
+// GET ?suggest=<texto>           -> { artists: [{ name, slug }], songs: [{ title, artist, url }] }   (sugestões ao digitar)
+// GET ?artist=<slug>             -> { name, slug, top: [{ title, url }], all: [{ title, url }] }      (top = mais famosas; all = A-Z)
 //
 // "text" vem com os acordes marcados entre \u0001 e \u0002 (ex.: \u0001Am\u0002),
 // assim o app não precisa interpretar HTML vindo de fora.
@@ -26,7 +28,7 @@ export function corsHeaders(origin: string | null): Record<string, string> {
   return h;
 }
 
-// Limite de uso por IP (melhor esforço, em memória): máx. 40 pedidos por minuto.
+// Limite de uso por IP (melhor esforço, em memória): máx. 90 pedidos por minuto (inclui sugestões ao digitar).
 export function rateLimited(
   hits: Map<string, { n: number; t: number }>, key: string, now: number, max = 40, windowMs = 60_000,
 ): boolean {
@@ -161,6 +163,74 @@ export function parseSolr(text: string, max = 6) {
   }
 }
 
+
+// Sugestões do autocomplete: t "1" = artista (d = slug), t "2" = música.
+export function parseSuggest(text: string) {
+  const start = text.indexOf("{"), end = text.lastIndexOf("}");
+  const out = { artists: [] as { name: string; slug: string }[], songs: [] as { title: string; artist: string; url: string }[] };
+  if (start < 0 || end <= start) return out;
+  try {
+    const docs = JSON.parse(text.slice(start, end + 1))?.response?.docs ?? [];
+    for (const d of docs) {
+      if (!/^[a-z0-9-]+$/i.test(d.d || "")) continue;
+      if (String(d.t) === "1") out.artists.push({ name: String(d.m || d.a || d.d), slug: d.d });
+      else if (String(d.t) === "2" && /^[a-z0-9-]+$/i.test(d.u || "")) {
+        out.songs.push({ title: String(d.m || d.u), artist: String(d.a || d.d), url: `https://www.cifraclub.com.br/${d.d}/${d.u}/` });
+      }
+    }
+  } catch { /* vazio */ }
+  return out;
+}
+
+// Lista de músicas de uma página "explorar/musicas" do artista, na ordem em que aparecem.
+export function parseArtistSongs(html: string, slug: string) {
+  const out: { title: string; url: string }[] = [];
+  const seen = new Set<string>();
+  const re = new RegExp(`href="/${slug}/([a-z0-9-]+)/"[^>]*>`, "g");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    const song = m[1];
+    if (seen.has(song) || /^(letras|discografia|videoaulas|fotos|noticias)$/.test(song)) continue;
+    // o título fica em <p class="primaryLabel">; em músicas verificadas vem dentro de um <span>
+    const t = /primaryLabel[^>]*>([\s\S]{1,500}?)<\/p>/.exec(html.slice(re.lastIndex, re.lastIndex + 2500));
+    const title = t ? decodeEntities(t[1].replace(/<[^>]+>/g, "")).trim() : "";
+    if (!title) continue;
+    seen.add(song);
+    out.push({ title, url: `https://www.cifraclub.com.br/${slug}/${song}/` });
+  }
+  return out;
+}
+export function parseTotal(html: string): number {
+  const m = /(\d[\d.]*)\s+resultados?\s+para/.exec(html.replace(/<[^>]+>/g, " "));
+  return m ? parseInt(m[1].replace(/\./g, ""), 10) : 0;
+}
+
+async function artistSongs(slug: string) {
+  // /artista/musicas.html redireciona para a lista "explorar" (50 por página, mais famosas primeiro)
+  const r = await fetch(`https://www.cifraclub.com.br/${slug}/musicas.html`, {
+    headers: { "user-agent": UA, "accept-language": "pt-BR,pt;q=0.9" }, signal: AbortSignal.timeout(8000),
+  });
+  if (!r.ok) throw new Error("artista não encontrado");
+  const html = await r.text();
+  if (html.length > MAX_BODY) throw new Error("Resposta grande demais.");
+  const id = /[?&]artist=(\d+)/.exec(r.url)?.[1];
+  const popular = parseArtistSongs(html, slug);
+  const total = parseTotal(html) || popular.length;
+  const name = /resultados?\s+para\s+(.{1,80}?)\s+Filtros/.exec(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "))?.[1]?.trim() || slug;
+  let all = popular;
+  if (id && total > 0) {
+    const pages = Math.min(6, Math.ceil(total / 50));
+    const got = await Promise.all(Array.from({ length: pages }, (_, i) =>
+      fetchText(`https://www.cifraclub.com.br/explorar/musicas/?artist=${id}&order=alphabetical&page=${i + 1}`)
+        .then((h) => parseArtistSongs(h, slug)).catch(() => [])));
+    const merged: { title: string; url: string }[] = [];
+    const seen = new Set<string>();
+    for (const g of got) for (const x of g) if (!seen.has(x.url)) { seen.add(x.url); merged.push(x); }
+    if (merged.length) all = merged;
+  }
+  return { name, slug, top: popular.slice(0, 10), all };
+}
+
 async function searchSongs(q: string) {
   // 1) Busca do próprio site (endpoint de autocomplete). Pode mudar sem aviso.
   try {
@@ -183,7 +253,7 @@ if (typeof Deno !== "undefined") {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
     if (req.method !== "GET") return json({ error: "Método não permitido." }, 405, cors);
     const ip = (req.headers.get("x-forwarded-for") || "anon").split(",")[0].trim();
-    if (rateLimited(HITS, ip, Date.now())) {
+    if (rateLimited(HITS, ip, Date.now(), 90)) {
       return json({ error: "Muitos pedidos. Espere um minuto e tente de novo." }, 429, { ...cors, "retry-after": "60" });
     }
     const ok = { ...cors, "cache-control": "public, max-age=600" };
@@ -196,6 +266,16 @@ if (typeof Deno !== "undefined") {
         const parsed = parseCifraHtml(await fetchText(url));
         if (!parsed) return json({ error: "Não encontrei a cifra nessa página." }, 404, cors);
         return json({ ...parsed, url }, 200, ok);
+      }
+      const sg = (p.get("suggest") || "").trim().slice(0, 60);
+      if (sg) {
+        const t = await fetchText(`https://solr.sscdn.co/cc/h2/?q=${encodeURIComponent(sg)}`);
+        return json(parseSuggest(t), 200, { ...cors, "cache-control": "public, max-age=3600" });
+      }
+      const art = (p.get("artist") || "").trim().toLowerCase();
+      if (art) {
+        if (!/^[a-z0-9-]{1,80}$/.test(art)) return json({ error: "Artista inválido." }, 400, cors);
+        return json(await artistSongs(art), 200, { ...cors, "cache-control": "public, max-age=3600" });
       }
       const q = (p.get("q") || "").trim().slice(0, 120);
       if (q) return json({ results: await searchSongs(q) }, 200, ok);
