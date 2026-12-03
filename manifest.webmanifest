@@ -3,8 +3,8 @@
   "short_name": "Cifra Live",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#0f1115",
-  "theme_color": "#0f1115",
+  "background_color": "#140f0c",
+  "theme_color": "#140f0c",
   "lang": "pt-BR",
   "icons": [
     {

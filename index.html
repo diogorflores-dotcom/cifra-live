@@ -3,127 +3,155 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f1115">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://wdulvdrilcamsdcnyjfu.supabase.co https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#140f0c">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://wdulvdrilcamsdcnyjfu.supabase.co https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Cifra Live</title>
 <style>
-:root{--bg:#0f1115;--fg:#e8eaf0;--mut:#8b93a7;--card:#191c23;--acc:#ff9f1c;--ok:#3ddc84;--mid:#ffd166;--bad:#ff5c5c}
+@font-face{font-family:"Big Shoulders Display";font-weight:600;font-display:swap;src:url(fonts/big-shoulders-display-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Big Shoulders Display";font-weight:700;font-display:swap;src:url(fonts/big-shoulders-display-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Big Shoulders Display";font-weight:800;font-display:swap;src:url(fonts/big-shoulders-display-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-weight:400;font-display:swap;src:url(fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-weight:600;font-display:swap;src:url(fonts/ibm-plex-mono-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:400;font-display:swap;src:url(fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:600;font-display:swap;src:url(fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2")}
+/* Tokens: ver DESIGN.md. Paleta em OKLCH (com equivalentes em hex para navegadores antigos). */
+:root{
+  --bg:#140f0c;--surface:#201a16;--raised:#1a1511;--line:#362f2a;--fg:#efe9dc;--mut:#a69d91;
+  --acc:#faab35;--ink:#281606;--ok:#5ad87e;--mid:#f4c947;--bad:#ff6557;
+  --r1:6px;--r2:12px;--u:4px;
+  --f-display:"Big Shoulders Display","Arial Narrow",sans-serif;--f-ui:"IBM Plex Sans",sans-serif;--f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --t1:12px;--t2:14px;--t3:16px;--t4:20px;--t5:28px;--t6:40px;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+@supports (color:oklch(0 0 0)){:root{
+  --bg:oklch(.175 .010 55);--surface:oklch(.225 .012 55);--raised:oklch(.20 .011 55);--line:oklch(.31 .013 55);
+  --fg:oklch(.935 .018 85);--mut:oklch(.70 .020 75);--acc:oklch(.80 .155 72);--ink:oklch(.22 .04 60);
+  --ok:oklch(.79 .17 150);--mid:oklch(.85 .15 90);--bad:oklch(.70 .19 28);
+}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:var(--t3)/1.45 var(--f-ui)}
 [hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .screen{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;overflow:hidden}
 .screen>*{flex-shrink:0}
 #sheet{flex:1 1 auto!important;min-height:0}
-.bar{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid #222733}
-.bar h1{font-size:20px;margin:0;flex:1}
+.bar{display:flex;align-items:center;gap:calc(var(--u)*3);padding:max(10px,env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--line)}
+.bar h1{font:800 var(--t5)/1 var(--f-display);letter-spacing:.06em;text-transform:uppercase;margin:0;flex:1}
+.bar h1 span{color:var(--acc)}
 .ttl{flex:1;min-width:0;display:flex;flex-direction:column}
+.ttl b{font:700 var(--t4)/1.1 var(--f-display);letter-spacing:.03em;text-transform:uppercase}
 .ttl b,.ttl small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ttl small{color:var(--mut)}
 .pad{padding:14px;overflow:auto}
-.row{display:flex;gap:8px;margin-bottom:10px}
-input[type=search]{flex:1;min-width:0;background:var(--card);border:1px solid #2a3040;color:var(--fg);border-radius:12px;padding:12px 14px;font-size:16px}
-.btn,.ib,.chip{border:0;border-radius:12px;background:var(--card);color:var(--fg);font-size:16px;padding:12px 16px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
-.btn.pri{background:var(--acc);color:#1b1200;font-weight:700}
+.row{display:flex;gap:calc(var(--u)*2);margin-bottom:calc(var(--u)*3)}
+input[type=search]{flex:1;min-width:0;background:var(--raised);border:1px solid var(--line);color:var(--fg);border-radius:var(--r1);padding:12px 14px;font:var(--t3) var(--f-ui)}
+input[type=search]::placeholder{color:var(--mut)}
+.btn,.ib,.chip{border:1px solid var(--line);border-radius:var(--r1);background:var(--surface);color:var(--fg);font:600 var(--t3)/1 var(--f-display);letter-spacing:.07em;text-transform:uppercase;padding:12px 16px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .12s var(--ease),background-color .12s var(--ease)}
+.btn:active,.ib:active,.chip:active{transform:scale(.97)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--ink);font-weight:800}
 .btn.sm{padding:8px 14px;min-height:40px}
-.ib{padding:8px 14px;min-width:44px}
-.about{margin-top:26px;color:var(--mut);font-size:14px}
-.about summary{cursor:pointer;padding:8px 0}
+.ib{padding:8px 14px;min-width:44px;font-size:var(--t4)}
+.about{margin-top:calc(var(--u)*7);color:var(--mut);font-size:var(--t2)}
+.about summary{cursor:pointer;padding:8px 0;font:600 var(--t2) var(--f-display);letter-spacing:.07em;text-transform:uppercase}
 .about p{margin:6px 0}
 .muted{color:var(--mut)}.err{color:var(--bad)}.ok{color:var(--ok)}.mid{color:var(--mid)}.bad{color:var(--bad)}
-.list{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:8px}
-.item{width:100%;text-align:left;background:var(--card);border:0;border-radius:12px;color:var(--fg);padding:12px 14px;display:flex;flex-direction:column;gap:2px;font-size:16px}
+.list{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:calc(var(--u)*2)}
+.item{width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r1);color:var(--fg);padding:12px 14px;display:flex;flex-direction:column;gap:2px;font:var(--t3) var(--f-ui)}
 .item small{color:var(--mut)}
-h2{font-size:14px;color:var(--mut);margin:22px 0 4px;text-transform:uppercase;letter-spacing:.06em}
-.tools{display:flex;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid #222733}
+h2{font:700 var(--t2) var(--f-display);color:var(--mut);margin:calc(var(--u)*6) 0 4px;text-transform:uppercase;letter-spacing:.14em}
+.tools{display:flex;align-items:center;gap:calc(var(--u)*2);padding:8px 14px;border-bottom:1px solid var(--line)}
+.tools b{font:700 var(--t4) var(--f-display);letter-spacing:.04em}
 .sp{flex:1}
-#sheet{flex:1;overflow:auto;position:relative;padding:12px 14px 12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;-webkit-overflow-scrolling:touch}
+#sheet{flex:1;overflow:auto;position:relative;padding:12px 14px;font-family:var(--f-mono);font-size:var(--t2);-webkit-overflow-scrolling:touch}
 .ln{white-space:pre;min-height:1.4em}
-.ln.cl{color:var(--acc);font-weight:700}
-.ch{color:var(--acc);font-weight:700;border-radius:6px;cursor:pointer}
-.ch.next{background:rgba(255,159,28,.14);box-shadow:0 0 0 2px rgba(255,159,28,.5);color:var(--acc)}
-#cmatch{height:6px;width:96px;border-radius:3px;background:#2a3040;margin-top:6px;overflow:hidden}
-#cmatchbar{display:block;height:100%;width:0;background:var(--ok);transition:width .1s,background .1s}
-#chint{width:100%;font-size:13px;min-height:1.2em}
-.ch.on{background:var(--acc);color:#1b1200;box-shadow:0 0 0 3px var(--acc)}
-#hud{padding:8px 14px;border-bottom:1px solid #222733;background:#12151b}
-.chordbox{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
-.big{font-size:44px;font-weight:800;line-height:1.05;color:var(--acc)}
-.big.dim{color:var(--mut);font-size:30px}
-small{color:var(--mut)}
+.ln.cl{color:var(--acc);font-weight:600}
+.ch{color:var(--acc);font-weight:600;border-radius:var(--r1);cursor:pointer}
+.ch.next{background:color-mix(in srgb,var(--acc) 14%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 50%,transparent);color:var(--acc)}
+.ch.on{background:var(--acc);color:var(--ink);box-shadow:0 0 0 3px var(--acc)}
+small{color:var(--mut);font:600 var(--t1)/1 var(--f-display);letter-spacing:.14em;text-transform:uppercase}
+#chint{width:100%;font-size:var(--t1);min-height:1.2em}
+#hud{padding:8px 14px;border-bottom:1px solid var(--line);background:var(--raised);max-height:46vh;overflow:auto}
+.chordbox{display:flex;gap:calc(var(--u)*4);align-items:flex-end;flex-wrap:wrap}
+.big{font:800 var(--t6)/1 var(--f-display);letter-spacing:.02em;color:var(--acc)}
+.big.dim{color:var(--mut);font-size:var(--t5)}
+/* assinatura: medidores com escala de VU (tracinhos) */
+#cmatch{height:8px;width:100%;margin-top:6px;overflow:hidden;background:repeating-linear-gradient(90deg,var(--line) 0 5px,transparent 5px 7px)}
+#cmatchbar{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left;transition:transform .12s linear;-webkit-mask:repeating-linear-gradient(90deg,#000 0 5px,transparent 5px 7px);mask:repeating-linear-gradient(90deg,#000 0 5px,transparent 5px 7px)}
 #voice{flex:1 1 100%;min-width:0}
-#vnote{font-size:30px;color:var(--fg)}
-#vbar{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--bad),var(--mid) 30%,var(--ok) 42%,var(--ok) 58%,var(--mid) 70%,var(--bad));margin:6px 0}
-#vneedle{position:absolute;top:-4px;left:50%;width:4px;height:20px;border-radius:2px;background:#fff;transform:translateX(-50%);transition:left .08s}
-#ctl{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px max(10px,env(safe-area-inset-bottom));border-top:1px solid #222733;background:#12151b}
-.chip.on{background:var(--acc);color:#1b1200;font-weight:700}
-#speed{flex:1;min-width:90px}
-#warn{width:100%;margin:0;font-size:13px}
-#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#2a3040;padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+#vnote{font-size:var(--t5);color:var(--fg)}
+#vbar{position:relative;height:12px;margin:10px 0 6px;border-radius:2px;background:linear-gradient(90deg,var(--bad),var(--mid) 30%,var(--ok) 42%,var(--ok) 58%,var(--mid) 70%,var(--bad))}
+#vbar::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--bg) calc(10% - 1px) 10%);opacity:.75}
+#vneedle{position:absolute;top:-5px;left:50%;width:3px;height:22px;margin-left:-1.5px;border-radius:1px;background:var(--fg);transition:transform .1s linear}
+#ctl{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:calc(var(--u)*2);padding:10px 14px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--raised)}
+.chip.on{background:var(--acc);border-color:var(--acc);color:var(--ink);font-weight:800}
+#speed{flex:1;min-width:90px;accent-color:var(--acc)}
+#warn{width:100%;margin:0;font-size:var(--t1)}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:var(--r1);opacity:0;pointer-events:none;transition:opacity .2s var(--ease);max-width:90vw;text-align:center;font-weight:600}
 #toast.show{opacity:1}
-body.live #sheet{font-size:20px}
-#hud{max-height:46vh;overflow:auto}
+body.live #sheet{font-size:var(--t4)}
 #sheet::after{content:"";display:block;height:45vh}
-body.live .big{font-size:28px}
-body.live .big.dim{font-size:20px}
-body.live #vnote{font-size:26px}
-#vtrail{display:block;width:100%;height:76px;background:#0f1115;border-radius:8px;margin:6px 0}
-.vrow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:4px 0}
-.chip.sm{min-height:36px;padding:6px 12px;font-size:14px}
-#vextra{margin-top:6px;padding:8px;background:#191c23;border-radius:10px}
-#vextra select{background:#0f1115;color:var(--fg);border:1px solid #2a3040;border-radius:8px;padding:6px 8px;font-size:14px}
-#vmsg{font-size:13px;margin-top:4px}
+body.live .big{font-size:var(--t5)}
+body.live .big.dim{font-size:var(--t4)}
+body.live #vnote{font-size:var(--t5)}
+#vtrail{display:block;width:100%;height:76px;background:var(--bg);border-radius:var(--r1);margin:6px 0}
+.vrow{display:flex;align-items:center;flex-wrap:wrap;gap:calc(var(--u)*2);margin:4px 0}
+.chip.sm{min-height:36px;padding:6px 12px;font-size:var(--t2)}
+#vextra{margin-top:6px;padding:8px;background:var(--surface);border-radius:var(--r1)}
+#vextra select{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:var(--r1);padding:6px 8px;font:var(--t2) var(--f-ui)}
+#vmsg{font-size:var(--t1);margin-top:4px}
 #cur,#nxt{cursor:pointer}
-#cdlg,#sdlg,#kdlg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
-#lhear{width:100%;font-size:13px}
-.ln.lyr{background:rgba(61,220,132,.13);box-shadow:-4px 0 0 #3ddc84;border-radius:4px}
-#toprow{width:100%;display:flex;flex-wrap:nowrap;align-items:flex-end;gap:8px}
+#cdlg,#sdlg,#kdlg{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--bg) 72%,transparent);display:flex;align-items:flex-end;justify-content:center}
+#lhear{width:100%;font-size:var(--t1)}
+.ln.lyr{background:color-mix(in srgb,var(--ok) 13%,transparent);box-shadow:-4px 0 0 var(--ok);border-radius:var(--r1)}
+#toprow{width:100%;display:flex;flex-wrap:nowrap;align-items:flex-end;gap:calc(var(--u)*2)}
 .tc{flex:1 1 0;min-width:0}
 .tc .big{white-space:nowrap;overflow:hidden;text-overflow:clip}
-#cmatch{width:100%}
 .mini{flex:0 0 52px;cursor:pointer;line-height:0}
 .mini.dim{opacity:.6}
 .mini svg{width:100%;height:auto}
-.mini .mq{display:block;text-align:center;color:var(--mut);font-size:18px;line-height:1.6}
-#gauges{flex:0 0 auto;display:flex;gap:4px;cursor:pointer}
+.mini .mq{display:block;text-align:center;color:var(--mut);font-size:var(--t4);line-height:1.6}
+#gauges{flex:0 0 auto;display:flex;gap:var(--u);cursor:pointer}
 .gauge{width:58px;text-align:center}
-.gauge .glab,.gauge .gsub{display:none}
-.gauge .gval{font-size:14px;margin-top:-2px}
+.gauge .gsub{display:none}
+.gauge .gval{font:700 var(--t3)/1 var(--f-display);letter-spacing:.04em;margin-top:-2px}
 .gauge svg{display:block;width:100%;height:auto}
-.gauge path{fill:none;stroke-width:10;stroke-linecap:butt}
-.gauge .needle{transform-origin:60px 60px;transition:transform .5s cubic-bezier(.3,1.4,.5,1)}
-.gauge .needle line{stroke:#fff;stroke-width:3;stroke-linecap:round}
-.gauge circle{fill:#fff}
-.glab{font-size:13px;color:var(--mut);margin-top:-2px}
-.gval{display:block;font-size:22px;line-height:1.1}
-.gsub{color:var(--mut);font-size:12px}
-#vguide{font-size:18px;font-weight:700;margin:2px 0;min-height:24px}
-#sbig{font-size:64px;font-weight:800;text-align:center;line-height:1.1;margin-top:6px}
-#sgrade{text-align:center;font-size:18px;margin:2px 0 12px;color:var(--acc)}
-.mrow{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+.gauge path{fill:none;stroke-width:8;stroke-linecap:butt}
+.gauge .ticks{stroke:var(--bg);stroke-width:2}
+.gauge .needle{transform-origin:60px 60px;transition:transform .45s var(--ease)}
+.gauge .needle line{stroke:var(--fg);stroke-width:3;stroke-linecap:round}
+.gauge circle{fill:var(--fg)}
+.glab{font:600 10px/1 var(--f-display);letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-top:2px}
+.gval{display:block;font-size:var(--t4);line-height:1.1}
+.gsub{color:var(--mut);font-size:var(--t1)}
+#vguide{font:700 var(--t4)/1.2 var(--f-display);letter-spacing:.04em;text-transform:uppercase;margin:2px 0;min-height:24px}
+#sbig{font:800 72px/1 var(--f-display);text-align:center;margin-top:6px}
+#sgrade{text-align:center;font:600 var(--t4)/1.2 var(--f-display);letter-spacing:.08em;text-transform:uppercase;margin:6px 0 12px;color:var(--acc)}
+.mrow{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:var(--t2)}
 .mrow span{width:112px;color:var(--mut)}.mrow b{width:44px;text-align:right}
-.mbar{flex:1;height:10px;background:#0f1115;border-radius:6px;overflow:hidden}.mbar i{display:block;height:100%}
-#sinfo{white-space:pre-line;font-size:14px;margin:12px 0}
-.cbox{width:100%;max-width:440px;max-height:92vh;overflow:auto;background:#191c23;border-radius:18px 18px 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom))}
+.mbar{flex:1;height:10px;background:var(--bg);border-radius:2px;overflow:hidden}.mbar i{display:block;height:100%}
+#sinfo{white-space:pre-line;font-size:var(--t2);margin:12px 0}
+.cbox{width:100%;max-width:440px;max-height:92vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-bottom:0;border-radius:var(--r2) var(--r2) 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom))}
 .chead{display:flex;align-items:center;justify-content:space-between}
-.chead b{font-size:30px;color:var(--acc)}
+.chead b{font:800 var(--t5)/1 var(--f-display);letter-spacing:.04em;text-transform:uppercase;color:var(--acc)}
 #cdraw{width:min(60vw,220px);margin:6px auto}
 .crow{display:flex;align-items:center;justify-content:center;gap:12px;margin:2px 0 8px}
-#cinfo{white-space:pre-line;font-size:14px;margin-bottom:12px}
+#cinfo{white-space:pre-line;font-size:var(--t2);margin-bottom:12px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
 <div id="home" class="screen">
-  <header class="bar"><h1>🎸 Cifra Live</h1><button id="cfg" class="ib" aria-label="Configurar">⚙</button></header>
+  <header class="bar"><h1>Cifra<span>.</span>Live</h1><button id="cfg" class="ib" aria-label="Configurar">Ajustes</button></header>
   <div class="pad">
     <div class="row">
       <input id="q" type="search" placeholder="Nome da música ou link do Cifra Club" autocomplete="off" enterkeyhint="search">
       <button id="go" class="btn pri">Buscar</button>
     </div>
-    <label class="btn" style="width:100%">📷 Enviar print<input id="img" type="file" accept="image/*" hidden></label>
+    <label class="btn" style="width:100%">Enviar print<input id="img" type="file" accept="image/*" hidden></label>
     <p id="status" class="muted"></p>
     <ul id="results" class="list"></ul>
     <h2>Recentes</h2>
@@ -144,7 +172,7 @@ body.live #vnote{font-size:26px}
   <header class="bar">
     <button id="back" class="ib" aria-label="Voltar">←</button>
     <div class="ttl"><b id="stitle"></b><small id="sartist"></small></div>
-    <button id="golive" class="btn pri sm">● Live</button>
+    <button id="golive" class="btn pri sm">Ao vivo</button>
   </header>
   <div id="tools" class="tools">
     <span class="muted">Tom</span> <b id="keyl"></b>
@@ -173,9 +201,9 @@ body.live #vnote{font-size:26px}
         <div id="vguide"></div>
         <small id="vtarget"></small>
         <canvas id="vtrail" aria-label="Trilha da sua afinação"></canvas>
-        <div class="vrow"><button id="vcal" class="chip sm">🎤 Calibrar tom</button></div>
-        <div class="vrow"><button id="vplay" class="chip sm">🔊 Nota alvo</button><button id="vton" class="chip sm">🔊 Tônica</button><button id="vpts" class="chip sm">🏆 Pontuação</button></div>
-        <div class="vrow"><span id="vscore" class="muted">Assertividade: –</span><button id="vmore" class="chip sm">⚙ Voz</button></div>
+        <div class="vrow"><button id="vcal" class="chip sm">Calibrar tom</button></div>
+        <div class="vrow"><button id="vplay" class="chip sm">Ouvir nota alvo</button><button id="vton" class="chip sm">Ouvir tônica</button><button id="vpts" class="chip sm">Pontuação</button></div>
+        <div class="vrow"><span id="vscore" class="muted">Assertividade: –</span><button id="vmore" class="chip sm">Ajustes da voz</button></div>
         <div id="vextra" hidden>
           <div class="vrow"><label class="muted">Tolerância
             <select id="vtol"><option value="30">Iniciante ±30¢</option><option value="20">Normal ±20¢</option><option value="10">Afiado ±10¢</option></select></label></div>
@@ -199,7 +227,7 @@ body.live #vnote{font-size:26px}
 </div>
 <div id="cdlg" hidden>
   <div class="cbox" role="dialog" aria-label="Diagrama do acorde">
-    <div class="chead"><b id="cname"></b><button id="cclose" class="ib" aria-label="Fechar">✕</button></div>
+    <div class="chead"><b id="cname"></b><button id="cclose" class="ib" aria-label="Fechar">Fechar</button></div>
     <div id="cdraw"></div>
     <div class="crow"><button id="cprev" class="chip">‹</button><span id="cvar" class="muted"></span><button id="cnext" class="chip">›</button></div>
     <div id="cinfo" class="muted"></div>
@@ -208,7 +236,7 @@ body.live #vnote{font-size:26px}
 </div>
 <div id="sdlg" hidden>
   <div class="cbox" role="dialog" aria-label="Pontuação">
-    <div class="chead"><b>Pontuação</b><button id="sclose" class="ib" aria-label="Fechar">✕</button></div>
+    <div class="chead"><b>Pontuação</b><button id="sclose" class="ib" aria-label="Fechar">Fechar</button></div>
     <div id="sbig">–</div><div id="sgrade"></div>
     <div id="smeters"></div>
     <div id="sinfo" class="muted"></div>
@@ -217,7 +245,7 @@ body.live #vnote{font-size:26px}
 </div>
 <div id="kdlg" hidden>
   <div class="cbox" role="dialog" aria-label="Calibração de tom">
-    <div class="chead"><b id="ktitle"></b><button id="kclose" class="ib" aria-label="Fechar">✕</button></div>
+    <div class="chead"><b id="ktitle"></b><button id="kclose" class="ib" aria-label="Fechar">Fechar</button></div>
     <div id="kbody" class="muted" style="white-space:pre-line;margin:12px 0"></div>
     <div class="vrow"><button id="kagain" class="btn" style="flex:1">Calibrar de novo</button><button id="kapply" class="btn pri" style="flex:1" hidden>Aplicar</button></div>
   </div>
@@ -691,6 +719,9 @@ body.live #vnote{font-size:26px}
 
   const DEFAULT_API = 'https://wdulvdrilcamsdcnyjfu.supabase.co/functions/v1/cifra';
 
+  // Cores usadas em SVG/canvas (mesmos valores dos tokens em DESIGN.md).
+  const COL = { ok: '#5ad87e', mid: '#f4c947', bad: '#ff6557', acc: '#faab35', fg: '#efe9dc', mut: '#a69d91', line: '#6b6258' };
+  const SMOOTH = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
   const S = {
     song: null, parsed: null, key: null, tr: 0, fs: 14, chords: [], els: [],
     live: false, scroll: false, listen: false, voice: false, speed: 30,
@@ -714,7 +745,7 @@ body.live #vnote{font-size:26px}
   /* ---- rede ---- */
   async function callApi(params) {
     const base = LS.get('cl_api', DEFAULT_API);
-    if (!base) throw new Error('Toque em ⚙ e informe a URL da função de busca.');
+    if (!base) throw new Error('Toque em Ajustes e informe a URL da função de busca.');
     const u = new URL(base);
     Object.keys(params).forEach((k) => u.searchParams.set(k, params[k]));
     let r;
@@ -922,23 +953,23 @@ body.live #vnote{font-size:26px}
     const maxF = pressed.length ? Math.max.apply(null, pressed) : 0;
     const base = maxF <= rows ? 1 : Math.min.apply(null, pressed);
     const sx = (i) => x0 + i * dx;
-    const line = '#5b6377';
+    const line = COL.line;
     // casas e cordas
     for (let r = 0; r <= rows; r++) svg.append(svgEl('line', { x1: sx(0), x2: sx(5), y1: y0 + r * dy, y2: y0 + r * dy, stroke: line, 'stroke-width': r === 0 && base === 1 ? 5 : 1.5 }));
     for (let i = 0; i < 6; i++) svg.append(svgEl('line', { x1: sx(i), x2: sx(i), y1: y0, y2: y0 + rows * dy, stroke: line, 'stroke-width': 1.5 }));
-    if (base > 1) svg.append(svgEl('text', { x: 4, y: y0 + dy / 2 + 5, fill: '#8b93a7', 'font-size': 14 }, base + 'ª'));
+    if (base > 1) svg.append(svgEl('text', { x: 4, y: y0 + dy / 2 + 5, fill: COL.mut, 'font-size': 14 }, base + 'ª'));
     // pestana
     if (shape.barre && shape.barre.fret >= base && shape.barre.fret < base + rows) {
       const cy = y0 + (shape.barre.fret - base + 0.5) * dy;
-      svg.append(svgEl('rect', { x: sx(shape.barre.from) - 9, y: cy - 9, width: sx(shape.barre.to) - sx(shape.barre.from) + 18, height: 18, rx: 9, fill: '#ff9f1c', opacity: 0.9 }));
+      svg.append(svgEl('rect', { x: sx(shape.barre.from) - 9, y: cy - 9, width: sx(shape.barre.to) - sx(shape.barre.from) + 18, height: 18, rx: 9, fill: COL.acc, opacity: 0.9 }));
     }
     // dedos, cordas soltas e abafadas
     frets.forEach((f, i) => {
-      if (f < 0) svg.append(svgEl('text', { x: sx(i), y: y0 - 12, fill: '#ff5c5c', 'font-size': 16, 'text-anchor': 'middle', 'font-weight': 700 }, '×'));
-      else if (f === 0) svg.append(svgEl('circle', { cx: sx(i), cy: y0 - 17, r: 6, fill: 'none', stroke: '#e8eaf0', 'stroke-width': 2 }));
-      else svg.append(svgEl('circle', { cx: sx(i), cy: y0 + (f - base + 0.5) * dy, r: 10, fill: '#ff9f1c' }));
+      if (f < 0) svg.append(svgEl('text', { x: sx(i), y: y0 - 12, fill: COL.bad, 'font-size': 16, 'text-anchor': 'middle', 'font-weight': 700 }, '×'));
+      else if (f === 0) svg.append(svgEl('circle', { cx: sx(i), cy: y0 - 17, r: 6, fill: 'none', stroke: COL.fg, 'stroke-width': 2 }));
+      else svg.append(svgEl('circle', { cx: sx(i), cy: y0 + (f - base + 0.5) * dy, r: 10, fill: COL.acc }));
     });
-    if (!mini) ['E', 'A', 'D', 'G', 'B', 'E'].forEach((n, i) => svg.append(svgEl('text', { x: sx(i), y: y0 + rows * dy + 20, fill: '#8b93a7', 'font-size': 13, 'text-anchor': 'middle' }, n)));
+    if (!mini) ['E', 'A', 'D', 'G', 'B', 'E'].forEach((n, i) => svg.append(svgEl('text', { x: sx(i), y: y0 + rows * dy + 20, fill: COL.mut, 'font-size': 13, 'text-anchor': 'middle' }, n)));
     return svg;
   }
 
@@ -981,7 +1012,7 @@ body.live #vnote{font-size:26px}
     if (el && (auto || S.live)) {
       const sheet = $('#sheet');
       const ln = el.parentElement;
-      sheet.scrollTo({ top: Math.max(0, ln.offsetTop - sheet.clientHeight * 0.3), behavior: 'smooth' });
+      sheet.scrollTo({ top: Math.max(0, ln.offsetTop - sheet.clientHeight * 0.3), behavior: SMOOTH });
     }
   }
 
@@ -1064,7 +1095,7 @@ body.live #vnote{font-size:26px}
         if (followStep(S.follow, S.chords, r.chroma) && S.follow.pos !== before) setPos(S.follow.pos, true);
         trackChord(r.chroma);
       } else {
-        $('#cmatchbar').style.width = '0%';
+        $('#cmatchbar').style.transform = 'scaleX(0)';
       }
     }
     if (S.voice) {
@@ -1094,7 +1125,7 @@ body.live #vnote{font-size:26px}
     d.scores.push(curS); if (d.scores.length > 200) d.scores.shift();
     const q = Math.max(0, Math.min(1, (curS - 0.5) / 0.4));
     const bar = $('#cmatchbar');
-    bar.style.width = Math.round(q * 100) + '%'; bar.style.background = 'hsl(' + hueOf(q) + ' 75% 50%)';
+    bar.style.transform = 'scaleX(' + q.toFixed(2) + ')'; bar.style.background = 'hsl(' + hueOf(q) + ' 62% 56%)';
     let best = null, bs = 0;
     S.uniq.forEach((c) => { const s = chordScore(chroma, c); if (s > bs) { bs = s; best = c; } });
     if (best && best !== curName && bs >= 0.75 && bs > curS + 0.15) S.hintN++; else S.hintN = 0;
@@ -1146,16 +1177,21 @@ body.live #vnote{font-size:26px}
     updateCal(now);
   }
 
+  // Agulha do afinador: cents (-50..50) -> deslocamento em px (só transform, sem animar left).
+  function setNeedle(el, cents) {
+    const c = Math.max(-50, Math.min(50, cents));
+    el.style.transform = 'translateX(' + ((c / 100) * $('#vbar').clientWidth).toFixed(1) + 'px)';
+  }
   function showVoice(f, n, target) {
     const note = $('#vnote'), needle = $('#vneedle'), tag = $('#vtag'), tg = $('#vtarget'), gl = $('#vguide');
     tg.textContent = 'Notas do tom ' + keyName() + ': ' + scalePcs().map((p) => SHARP[p]).join(' · ');
-    if (!f) { note.textContent = '–'; needle.style.left = '50%'; tag.textContent = 'Cante…'; tag.className = 'muted'; if (!S.cal) gl.textContent = ''; return; }
-    if (S.cal) { const nn = n; note.textContent = nn.name + nn.octave; needle.style.left = 50 + Math.max(-50, Math.min(50, nn.cents)) + '%'; tag.textContent = ''; return; }
+    if (!f) { note.textContent = '–'; setNeedle(needle, 0); tag.textContent = 'Cante…'; tag.className = 'muted'; if (!S.cal) gl.textContent = ''; return; }
+    if (S.cal) { const nn = n; note.textContent = nn.name + nn.octave; setNeedle(needle, nn.cents); tag.textContent = ''; return; }
     const gd = guidance(target.diff, S.tol);
     gl.className = gd.hit ? 'ok' : Math.abs(target.diff) * 100 <= 2 * S.tol ? 'mid' : 'bad';
-    gl.textContent = gd.hit ? '✔ Nota certa: ' + midiName(target.midi) : '🎯 Alvo ' + midiName(target.midi) + ' → ' + gd.how;
+    gl.textContent = gd.hit ? 'Nota certa: ' + midiName(target.midi) : 'Alvo ' + midiName(target.midi) + ' → ' + gd.how;
     const c = Math.max(-50, Math.min(50, n.cents));
-    needle.style.left = 50 + c + '%';
+    setNeedle(needle, c);
     note.textContent = n.name + n.octave;
     const a = Math.abs(n.cents);
     let msg, cls;
@@ -1188,9 +1224,9 @@ body.live #vnote{font-size:26px}
     for (let m = Math.ceil(lo); m <= hi; m++) {
       const pc = ((m % 12) + 12) % 12;
       if (!sc.includes(pc)) continue;
-      g.fillStyle = pc === tonic ? 'rgba(120,170,255,.34)' : 'rgba(120,170,255,.16)';
+      g.fillStyle = pc === tonic ? 'rgba(250,171,53,.30)' : 'rgba(239,233,220,.13)';
       g.fillRect(0, Y(m) - half, W, Math.max(2, half * 2));
-      g.fillStyle = '#9db8ff';
+      g.fillStyle = COL.mut;
       g.fillText(midiName(m), 3 * dpr, Y(m) - 2 * dpr);
     }
     // nota alvo atual (linha tracejada branca)
@@ -1205,7 +1241,7 @@ body.live #vnote{font-size:26px}
     for (let i = 1; i < S.trail.length; i++) {
       const a = S.trail[i - 1], b = S.trail[i];
       if (a.m == null || b.m == null) continue;
-      g.strokeStyle = b.ok ? '#3ddc84' : b.mid ? '#ffd166' : '#ff5c5c';
+      g.strokeStyle = b.ok ? COL.ok : b.mid ? COL.mid : COL.bad;
       g.beginPath();
       g.moveTo((i - 1 + (60 - S.trail.length)) * step, Y(a.m));
       g.lineTo((i + (60 - S.trail.length)) * step, Y(b.m));
@@ -1250,7 +1286,7 @@ body.live #vnote{font-size:26px}
     const cHit = hasC ? P(c.hit, c.total) : null;
     const overall = hasV && hasC ? Math.round((vHit + cHit) / 2) : hasV ? vHit : cHit;
     const gr = gradeOf(overall);
-    $('#sbig').textContent = overall + '%'; $('#sbig').style.color = 'hsl(' + hueOf(overall / 100) + ' 75% 55%)';
+    $('#sbig').textContent = overall + '%'; $('#sbig').style.color = 'hsl(' + hueOf(overall / 100) + ' 62% 56%)';
     $('#sgrade').textContent = '★'.repeat(gr.stars) + '☆'.repeat(5 - gr.stars) + '  ' + gr.label;
     const row = (name, x) => '<div class="mrow"><span>' + name + '</span><div class="mbar"><i style="width:' + x + '%;background:hsl(' + hueOf(x / 100) + ' 75% 50%)"></i></div><b>' + x + '%</b></div>';
     let rows = '';
@@ -1267,21 +1303,21 @@ body.live #vnote{font-size:26px}
       lines.push('Voz: ' + Math.round(v.total / 10) + ' s cantando · desvio médio do alvo: ' + Math.round(v.dev / v.total) + '¢');
       const bw = bestWorst(v.byPos);
       if (bw.worst && bw.best && bw.worst.k !== bw.best.k) lines.push('Voz mais difícil no acorde ' + S.chords[bw.worst.k] + ' (' + Math.round(bw.worst.p * 100) + '%)');
-      lines.push(vKey < 70 ? 'Dica: muitas notas fora do tom. Use "🔊 Nota alvo" para ouvir a nota antes de cantar.' : vTune < 70 ? 'Dica: você está no tom, mas oscilando. Segure cada nota com calma.' : 'Dica: tente a tolerância "Afiado" em ⚙ Voz.');
+      lines.push(vKey < 70 ? 'Dica: muitas notas fora do tom. Use "Ouvir nota alvo" para ouvir a nota antes de cantar.' : vTune < 70 ? 'Dica: você está no tom, mas oscilando. Segure cada nota com calma.' : 'Dica: tente a tolerância "Afiado" em "Ajustes da voz".');
     }
     if (hasC && cHit < 60) lines.push('Dica: acordes com pouca clareza. Deixe as cordas soarem e ajuste a afinação do violão.');
     $('#sinfo').textContent = lines.join('\n');
     el.hidden = false;
   }
   /* ---- velocímetros: média de assertividade em tempo real ---- */
-  const GAUGE = '<svg viewBox="0 0 120 68" aria-hidden="true"><path d="M12 60A48 48 0 0 1 36 18.43" stroke="#ff5c5c"/><path d="M36 18.43A48 48 0 0 1 84 18.43" stroke="#ffd166"/><path d="M84 18.43A48 48 0 0 1 108 60" stroke="#3ddc84"/><g class="needle" style="transform:rotate(-90deg)"><line x1="60" y1="60" x2="60" y2="22"/></g><circle cx="60" cy="60" r="5"/></svg>';
+  const GAUGE = '<svg viewBox="0 0 120 68" aria-hidden="true"><path d="M12 60A48 48 0 0 1 36 18.43" stroke="' + COL.bad + '"/><path d="M36 18.43A48 48 0 0 1 84 18.43" stroke="' + COL.mid + '"/><path d="M84 18.43A48 48 0 0 1 108 60" stroke="' + COL.ok + '"/><path class="ticks" d="M28.9 28.9L23.2 23.2M60 16V8M91.1 28.9L96.8 23.2"/><g class="needle" style="transform:rotate(-90deg)"><line x1="60" y1="60" x2="60" y2="22"/></g><circle cx="60" cy="60" r="5"/></svg>';
   function setGauge(id, stat) {
     const el = $(id); if (!el) return;
     const v = stat.total ? stat.hit / stat.total : null;
     el.querySelector('.needle').style.transform = 'rotate(' + ((v == null ? 0 : v) - 0.5) * 180 + 'deg)';
     const b = el.querySelector('.gval');
     b.textContent = v == null ? '–' : Math.round(v * 100) + '%';
-    b.style.color = v == null ? '' : 'hsl(' + hueOf(v) + ' 75% 55%)';
+    b.style.color = v == null ? '' : 'hsl(' + hueOf(v) + ' 62% 56%)';
     const r = stat.recent;
     el.querySelector('.gsub').textContent = r.length ? 'agora ' + Math.round((100 * r.reduce((a, x) => a + x, 0)) / r.length) + '%' : ' ';
   }
@@ -1311,7 +1347,7 @@ body.live #vnote{font-size:26px}
     });
     g.connect(ctx.destination);
     S.mute = performance.now() + dur * 1000 + 300;
-    toast('🔊 ' + midiName(midi));
+    toast('' + midiName(midi));
   }
   function centreMidi() {
     const v = S.sess.length ? median(S.sess.slice(-60)) : S.range && S.range.lo != null ? (S.range.lo + S.range.hi) / 2 : 60;
@@ -1369,12 +1405,12 @@ body.live #vnote{font-size:26px}
     document.querySelectorAll('.ln.lyr').forEach((e) => e.classList.remove('lyr'));
     const el = S.lyrIdx && S.lyrIdx.els[li]; if (!el) return;
     el.classList.add('lyr');
-    if (scroll) { const sheet = $('#sheet'); sheet.scrollTo({ top: Math.max(0, el.offsetTop - sheet.clientHeight * 0.3), behavior: 'smooth' }); }
+    if (scroll) { const sheet = $('#sheet'); sheet.scrollTo({ top: Math.max(0, el.offsetTop - sheet.clientHeight * 0.3), behavior: SMOOTH }); }
   }
   function onSpeech(text) {
     const L = S.lyr; if (!L || !S.lyrIdx) return;
     const words = normWords(text);
-    $('#lhear').textContent = '📝 Ouvindo: ' + words.slice(-6).join(' ');
+    $('#lhear').textContent = 'Ouvindo: ' + words.slice(-6).join(' ');
     const r = lyricStep(L.st, S.lyrIdx.tokens, words.slice(-6));
     if (!r) return;
     if (r.line !== L.cur) {
@@ -1403,7 +1439,7 @@ body.live #vnote{font-size:26px}
     };
     rec.onend = () => { if (S.lyr && S.lyr.rec === rec) { try { rec.start(); } catch (e) { /* reinicia no próximo ciclo */ } } };
     try { rec.start(); } catch (e) { S.lyr = null; toast('Não consegui iniciar o reconhecimento de fala.'); return false; }
-    $('#lhear').hidden = false; $('#lhear').textContent = '📝 Ouvindo a letra… cante ou fale a música.';
+    $('#lhear').hidden = false; $('#lhear').textContent = 'Ouvindo a letra… cante ou fale a música.';
     return true;
   }
   function stopLyrics() {
@@ -1424,12 +1460,12 @@ body.live #vnote{font-size:26px}
     const c = S.cal; if (!c) return;
     const g = $('#vguide');
     if (c.phase === 'wait') {
-      g.textContent = '🎤 Prepare-se… ' + Math.max(1, Math.ceil((c.end - now) / 1000));
+      g.textContent = 'Prepare-se… ' + Math.max(1, Math.ceil((c.end - now) / 1000));
       if (now >= c.end) { c.phase = 'listen'; c.end = now + 12000; c.vals = []; }
       return;
     }
     if (now < c.end) {
-      g.textContent = '🎤 Cante um trecho da música (como se sente confortável)… ' + Math.ceil((c.end - now) / 1000) + ' s';
+      g.textContent = 'Cante um trecho da música (como se sente confortável)… ' + Math.ceil((c.end - now) / 1000) + ' s';
       return;
     }
     S.cal = null; g.textContent = '';
@@ -1449,7 +1485,7 @@ body.live #vnote{font-size:26px}
     const range = 'Você cantou de ' + midiName(lo) + ' a ' + midiName(hi) + '.\n';
     const sure = r.conf === 'alta' ? '' : r.conf === 'média' ? '\nConfiança média: cante outro trecho para confirmar.' : '\nConfiança baixa: poucas notas ou muito variadas. Tente de novo com a melodia principal.';
     if (r.shift === 0) {
-      $('#ktitle').textContent = '✔ O tom atual combina com você';
+      $('#ktitle').textContent = 'O tom atual combina com você';
       body.textContent = range + 'A cifra em ' + keyName() + ' encaixa nas notas que você cantou (' + Math.round(r.coverage * 100) + '%).' + sure;
     } else {
       S.shift = r.shift;
@@ -1538,7 +1574,7 @@ body.live #vnote{font-size:26px}
     S.tol = LS.get('cl_tol', 20); $('#vtol').value = String(S.tol);
     S.range = LS.get('cl_range', null); showRange();
     $('#vtol').onchange = (e) => { S.tol = +e.target.value; LS.set('cl_tol', S.tol); };
-    ['#gC', '#gV'].forEach((id) => { $(id).innerHTML = GAUGE + '<div class="glab">' + (id === '#gC' ? '🎸 Violão' : '🎤 Voz') + '</div><b class="gval">–</b><small class="gsub"> </small>'; });
+    ['#gC', '#gV'].forEach((id) => { $(id).innerHTML = GAUGE + '<div class="glab">' + (id === '#gC' ? 'Violão' : 'Voz') + '</div><b class="gval">–</b><small class="gsub"> </small>'; });
     $('#gauges').onclick = () => openScore(false);
     $('#tLyrics').onclick = async () => {
       if (S.lyr) { stopLyrics(); chip('#tLyrics', false); return; }

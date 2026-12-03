@@ -42,3 +42,6 @@ acompanhamento dos acordes pelo microfone e medidor de afinação da voz.
 - CSP restritiva, `no-referrer` e `noindex` no app; função de busca só aceita a origem do app, limita 40 pedidos/min por IP, tem timeout e só acessa o Cifra Club.
 - Nenhum segredo no repositório (`.gitignore` cobre `.env`, chaves e `supabase/.temp`).
 - Aviso legal: as cifras pertencem ao Cifra Club e aos autores; app independente, para estudo pessoal.
+
+## Visual
+Identidade "mesa de som à noite" definida em `DESIGN.md` (tokens, tipografia, auditoria anti-genérico). Fontes auto-hospedadas em `fonts/` (Big Shoulders Display, IBM Plex Sans/Mono, licença OFL).
