@@ -272,4 +272,26 @@ t('recognitionQuality', () => {
   assert.notStrictEqual(L.calibrateShift([62, 62, 64, 64, 62], C).conf, 'alta');
   assert.strictEqual(L.calibrateShift([], C), null);
 }
+// seguir a letra pela fala (texto inventado para teste)
+{
+  const lines = ['o gato azul dorme na janela', 'chove muito forte sobre a montanha', 'meu violao canta baixinho', 'o gato azul dorme na janela', 'a lua vermelha sobe devagar'];
+  const idx = L.buildLyricIndex(lines.map((text, i) => ({ i, text })));
+  assert.deepStrictEqual(L.normWords("Violão, canta! D'água"), ['violao', 'canta', 'dagua']);
+  assert.ok(L.wordEq('violao', 'violoes') || L.wordEq('montanha', 'montanhas'));
+  assert.ok(!L.wordEq('gato', 'pato'));
+  const st = { pos: -1, miss: 0 };
+  let r = L.lyricStep(st, idx, L.normWords('gato azul dorme')); assert.strictEqual(r.line, 0);
+  r = L.lyricStep(st, idx, L.normWords('chove muito forte')); assert.strictEqual(r.line, 1);
+  assert.strictEqual(L.lyricStep(st, idx, L.normWords('banana laranja')), null);          // ruído não move
+  r = L.lyricStep(st, idx, L.normWords('violão canta baixinho')); assert.strictEqual(r.line, 2);  // acento ok
+  r = L.lyricStep(st, idx, L.normWords('o gato azul dorme na janela')); assert.strictEqual(r.line, 3); // repetição: pega a da frente
+  r = L.lyricStep(st, idx, L.normWords('lua vermelha sobe')); assert.strictEqual(r.line, 4);
+  // palavra errada no meio e palavra curta não atrapalham
+  const st2 = { pos: -1, miss: 0 };
+  r = L.lyricStep(st2, idx, L.normWords('gato azul dormi na janela')); assert.strictEqual(r.line, 0);
+  // perdeu o fio: depois de várias falhas, procura na música toda
+  const st3 = { pos: 5, miss: 0 };
+  for (let k = 0; k < 4; k++) assert.strictEqual(L.lyricStep(st3, idx, L.normWords('xyzzy qwerty')), null);
+  r = L.lyricStep(st3, idx, L.normWords('chove muito forte sobre')); assert.strictEqual(r.line, 1);
+}
 console.log(`\n${n} grupos de testes passaram`);
