@@ -1,6 +1,6 @@
 # Cifra Live
 
-PWA para celular: busca cifra (nome, link ou print), modo live com rolagem automática,
+PWA para celular: busca cifra (nome ou link), modo live com rolagem automática,
 acompanhamento dos acordes pelo microfone e medidor de afinação da voz.
 
 ## Colocar no ar (2 passos)

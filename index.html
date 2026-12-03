@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#140f0c">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://wdulvdrilcamsdcnyjfu.supabase.co https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://wdulvdrilcamsdcnyjfu.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.webmanifest">
@@ -210,7 +210,6 @@ body.letra #hud{max-height:40vh}
       <input id="q" type="search" placeholder="Nome da música ou link do Cifra Club" autocomplete="off" enterkeyhint="search">
       <button id="go" class="btn pri">Buscar</button>
     </div>
-    <label class="btn" style="width:100%">Enviar print<input id="img" type="file" accept="image/*" hidden></label>
     <p id="status" class="muted"></p>
     <ul id="results" class="list"></ul>
     <h2>Recentes</h2>
@@ -1029,34 +1028,6 @@ body.letra #hud{max-height:40vh}
       rowLi(songButton(r, false, open(r)));
     });
     ul.scrollIntoView({ block: 'start', behavior: SMOOTH });
-  }
-
-  /* ---- print (OCR no aparelho) ---- */
-  function loadTesseract() {
-    return new Promise((res, rej) => {
-      if (root.Tesseract) return res(root.Tesseract);
-      const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-      s.onload = () => res(root.Tesseract);
-      s.onerror = () => rej(new Error('Não consegui carregar o leitor de imagem (precisa de internet).'));
-      document.head.append(s);
-    });
-  }
-  async function fromImage(file) {
-    try {
-      setStatus('Lendo o print… (na 1ª vez baixa o idioma, pode demorar)');
-      const T = await loadTesseract();
-      const { data } = await T.recognize(file, 'por');
-      const text = data.text || '';
-      const m = URL_RE.exec(text);
-      if (m) return search(m[0]);
-      const lines = text.split('\n').map((l) => l.replace(/[^\p{L}\p{N}\s'-]/gu, ' ').replace(/\s+/g, ' ').trim()).filter((l) => l.length >= 3);
-      if (!lines.length) return setStatus('Não consegui ler texto nesse print.', true);
-      const q = lines.slice(0, 2).join(' ');
-      $('#q').value = q;
-      toast('Li: "' + q + '". Ajuste se precisar.');
-      search(q);
-    } catch (e) { setStatus(e.message, true); }
   }
 
   /* ---- recentes ---- */
@@ -2139,7 +2110,6 @@ body.letra #hud{max-height:40vh}
   function init() {
     $('#go').onclick = () => search($('#q').value);
     $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') search($('#q').value); });
-    $('#img').onchange = (e) => { const f = e.target.files[0]; if (f) fromImage(f); e.target.value = ''; };
     $('#cfg').onclick = () => {
       const v = prompt('URL da função de busca (Supabase Edge Function "cifra"):', LS.get('cl_api', DEFAULT_API));
       if (v !== null) { LS.set('cl_api', v.trim()); toast('Salvo.'); }
