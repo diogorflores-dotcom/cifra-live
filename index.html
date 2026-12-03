@@ -107,6 +107,10 @@ body.letra .ln{white-space:pre-wrap;opacity:.42;transition:opacity .2s var(--eas
 body.letra .ln.cl,body.letra .ch{display:none}
 body.letra .ln.lyr{opacity:1;background:none;box-shadow:none;color:var(--fg);font-weight:700}
 body.letra .ln:empty{display:none}
+#sheet .w2{color:var(--ok)}
+#sheet .w1{color:var(--mid)}
+#sheet .w0{color:var(--bad)}
+#sheet .ln span{transition:color .25s var(--ease)}
 body.letra #vcal,body.letra #vrowp,body.letra #vrows,body.letra #vextra,body.letra #vtarget,body.letra #vtag{display:none}
 body.letra #hud{max-height:40vh}
 .vrow{display:flex;align-items:center;flex-wrap:wrap;gap:calc(var(--u)*2);margin:4px 0}
@@ -690,14 +694,14 @@ body.letra #hud{max-height:40vh}
     const hi = wide ? tokens.length - 1 : Math.min(tokens.length - 1, pos < 0 ? 80 : pos + 30);
     let best = null;
     for (let e = lo; e <= hi; e++) {
-      let j = e, m = 0, last = -1;
+      let j = e, m = 0, last = -1; const hits = [];
       for (let k = words.length - 1; k >= 0; k--) {
         let found = -1;
         for (let q = j; q >= Math.max(0, j - 3); q--) if (wordEq(words[k], tokens[q].w)) { found = q; break; }
-        if (found >= 0) { m++; j = found - 1; if (last < 0) last = found; }
+        if (found >= 0) { m++; hits.push({ q: found, kind: words[k] === tokens[found].w ? 2 : 1 }); j = found - 1; if (last < 0) last = found; }
       }
       if (!m) continue;
-      if (!best || m > best.m || (m === best.m && Math.abs(last - (pos + 1)) < Math.abs(best.last - (pos + 1)))) best = { m, last };
+      if (!best || m > best.m || (m === best.m && Math.abs(last - (pos + 1)) < Math.abs(best.last - (pos + 1)))) best = { m, last, hits };
     }
     let ok = false;
     if (best) {
@@ -707,7 +711,7 @@ body.letra #hud{max-height:40vh}
     }
     if (!ok) { st.miss = (st.miss || 0) + 1; return null; }
     st.miss = 0; st.pos = best.last;
-    return { pos: best.last, line: tokens[best.last].li };
+    return { pos: best.last, line: tokens[best.last].li, hits: best.hits };
   }
   function gradeOf(p) {
     if (p >= 90) return { stars: 5, label: 'Excelente!' };
@@ -871,11 +875,17 @@ body.letra #hud{max-height:40vh}
     sheet.style.fontSize = S.fs + 'px';
     S.els = []; S.chords = [];
     let ci = 0;
-    const startCi = [], lineEls = [];
+    const startCi = [], lineEls = [], tokens = [], fc = {};
+    const lyricText = (L) => {
+      if (L.chordLine) return null;
+      const t = L.segs.filter((x) => !x.c).map((x) => x.v).join(' ').trim();
+      return t.length < 3 || /^\[.*\]$/.test(t) || /[-|]{3,}/.test(t) || !/\p{L}{3}/u.test(t) ? null : t;
+    };
     S.parsed.lines.forEach((L, li) => {
       startCi[li] = ci;
       const d = document.createElement('div'); lineEls[li] = d;
       d.className = 'ln' + (L.chordLine ? ' cl' : '');
+      const isLyr = lyricText(L) != null;
       let pending = 0;
       L.segs.forEach((s) => {
         if (s.c) {
@@ -891,25 +901,29 @@ body.letra #hud{max-height:40vh}
           if (pending > 0) { const lead = /^ */.exec(t)[0].length; t = t.slice(Math.min(pending, lead)); }
           else if (pending < 0) t = ' '.repeat(-pending) + t;
           pending = 0;
-          d.append(t);
+          if (!isLyr) { d.append(t); return; }
+          // letra: cada palavra vira um <span>, para pintar conforme o entendimento da fala
+          t.split(/(\s+)/).forEach((piece) => {
+            if (!piece) return;
+            const ws = /\s/.test(piece[0]) ? [] : normWords(piece);
+            if (!ws.length) { d.append(piece); return; }
+            const sp = document.createElement('span'); sp.textContent = piece; d.append(sp);
+            ws.forEach((w) => tokens.push({ w, li, el: sp }));
+          });
         }
       });
       if (!L.segs.length) d.textContent = ' ';
       sheet.append(d);
     });
     S.uniq = Array.from(new Set(S.chords));
-    // linhas de letra (para seguir pela fala) e o primeiro acorde de cada uma
-    const texts = [], fc = {};
+    // primeiro acorde de cada linha de letra (para seguir pela fala)
     S.parsed.lines.forEach((L, li) => {
-      if (L.chordLine) return;
-      const t = L.segs.filter((x) => !x.c).map((x) => x.v).join(' ').trim();
-      if (t.length < 3 || /^\[.*\]$/.test(t) || /[-|]{3,}/.test(t) || !/\p{L}{3}/u.test(t)) return;
-      texts.push({ i: li, text: t });
+      if (lyricText(L) == null) return;
       const prev = li > 0 && S.parsed.lines[li - 1].chordLine ? startCi[li - 1] : L.segs.some((x) => x.c) ? startCi[li] : null;
       fc[li] = prev != null && prev < S.chords.length ? prev : null;
     });
-    S.lyrIdx = { tokens: buildLyricIndex(texts), els: lineEls, fc };
-    if (S.lyr && S.lyr.cur != null) markLyric(S.lyr.cur, false);
+    S.lyrIdx = { tokens, els: lineEls, fc };
+    if (S.lyr) { repaintWords(); if (S.lyr.cur != null) markLyric(S.lyr.cur, false); }
     const kn = transposeChord(S.key.label.replace(/m$/, ''), S.tr) + (/m$/.test(S.key.label) ? 'm' : '');
     $('#keyl').textContent = S.tr ? kn + ' (' + (S.tr > 0 ? '+' : '') + S.tr + ')' : kn;
     $('#trr').hidden = $('#vorig').hidden = !S.tr;
@@ -1453,13 +1467,13 @@ body.letra #hud{max-height:40vh}
 
   /* ---- Letra: reconhecimento de fala do navegador segue a música, mesmo fora do tom ---- */
   // Devolve a posição de acorde para onde pular quando a letra mudou de linha, ou null para não mexer.
-  // Escutando o violão (modo Acordes), só pula se a letra foi bem além/antes do acorde atual (letra pulou ou repetiu);
-  // sem escutar o violão, o acorde sempre acompanha a letra.
+  // Violão e letra juntos: qualquer um dos dois avança. A letra puxa o acorde para frente (ou volta se repetiu bem atrás);
+  // se a letra ainda está num acorde anterior ao atual, o violão manda.
   function lyricJump(pos, fc, listening) {
     if (fc == null || fc === pos) return null;
     if (!listening) return fc;
     if (pos < 0) return fc;
-    return fc > pos + 1 || fc < pos - 2 ? fc : null;
+    return fc > pos || fc < pos - 2 ? fc : null;
   }
   function markLyric(li, scroll) {
     document.querySelectorAll('.ln.lyr').forEach((e) => e.classList.remove('lyr'));
@@ -1467,17 +1481,41 @@ body.letra #hud{max-height:40vh}
     el.classList.add('lyr');
     if (scroll) { const sheet = $('#sheet'); sheet.scrollTo({ top: Math.max(0, el.offsetTop - sheet.clientHeight * 0.3), behavior: SMOOTH }); }
   }
-  function onSpeech(text) {
+  // Pinta cada palavra conforme o entendimento: verde = reconhecida igual, amarelo = parecida / pouca confiança,
+  // vermelho = ficou no caminho e não foi reconhecida. Uma palavra só melhora de cor (vermelho < amarelo < verde).
+  const WCLS = ['w0', 'w1', 'w2'];
+  function paintWord(i, kind) {
+    const L = S.lyr, tk = S.lyrIdx && S.lyrIdx.tokens[i]; if (!L || !tk) return;
+    const old = L.q[i];
+    if (old != null && old >= kind) return;
+    L.q[i] = kind;
+    if (tk.el) { tk.el.classList.remove.apply(tk.el.classList, WCLS); tk.el.classList.add(WCLS[kind]); }
+  }
+  function repaintWords() {
+    const L = S.lyr; if (!L || !S.lyrIdx) return;
+    Object.keys(L.q).forEach((i) => { const tk = S.lyrIdx.tokens[i]; if (tk && tk.el) tk.el.classList.add(WCLS[L.q[i]]); });
+  }
+  function onSpeech(text, conf) {
     const L = S.lyr; if (!L || !S.lyrIdx) return;
     const words = normWords(text);
     $('#lhear').textContent = 'Ouvindo: ' + words.slice(-6).join(' ');
+    const prev = L.st.pos;
     const r = lyricStep(L.st, S.lyrIdx.tokens, words.slice(-6));
     if (!r) return;
+    const got = new Set();
+    r.hits.forEach((h) => { got.add(h.q); paintWord(h.q, conf != null && conf < 0.6 ? Math.min(h.kind, 1) : h.kind); });
+    // palavras puladas no caminho (até 8) e que o reconhecimento não pegou ficam vermelhas
+    if (prev >= 0 && r.pos > prev && r.pos - prev <= 8) {
+      for (let q = prev + 1; q < r.pos; q++) if (!got.has(q) && S.lyrIdx.tokens[q].w.length >= 3) paintWord(q, 0);
+    }
     if (r.line !== L.cur) {
       L.cur = r.line; markLyric(r.line, true);
-      const fc = S.lyrIdx.fc[r.line];
-      const j = lyricJump(S.follow.pos, fc, S.listen);
-      if (j != null) { setPos(j, false); if (S.listen) toast('A letra pulou: fui para o acorde ' + S.chords[j] + '.'); }
+      const fc = S.lyrIdx.fc[r.line], before = S.follow.pos;
+      const j = lyricJump(before, fc, S.listen);
+      if (j != null) {
+        setPos(j, false);
+        if (S.listen && before >= 0 && Math.abs(j - before) > 2) toast('A letra pulou: fui para o acorde ' + S.chords[j] + '.');
+      }
     }
   }
   async function startLyrics() {
@@ -1489,11 +1527,14 @@ body.letra #hud{max-height:40vh}
     }
     const rec = new SR();
     rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
-    S.lyr = { rec, st: { pos: -1, miss: 0 }, cur: null };
+    S.lyr = { rec, st: { pos: -1, miss: 0 }, cur: null, q: {} };
     rec.onresult = (ev) => {
-      let t = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i++) t += ev.results[i][0].transcript + ' ';
-      onSpeech(t);
+      let t = '', cs = 0, cn = 0;
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        t += ev.results[i][0].transcript + ' ';
+        if (ev.results[i].isFinal && ev.results[i][0].confidence > 0) { cs += ev.results[i][0].confidence; cn++; }
+      }
+      onSpeech(t, cn ? cs / cn : null);
     };
     rec.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { toast('Sem permissão para o reconhecimento de fala.'); stopLyrics(); chip('#tLyrics', false); }
@@ -1514,6 +1555,7 @@ body.letra #hud{max-height:40vh}
     if (L) { try { L.rec.onend = null; L.rec.stop(); } catch (e) { /* ok */ } }
     $('#lhear').hidden = true;
     document.querySelectorAll('.ln.lyr').forEach((e) => e.classList.remove('lyr'));
+    document.querySelectorAll('#sheet .w0,#sheet .w1,#sheet .w2').forEach((e) => e.classList.remove('w0', 'w1', 'w2'));
   }
 
   /* ---- calibração: cante um trecho da música e o app sugere o tom ---- */
