@@ -624,15 +624,14 @@
       if (!j.results || !j.results.length) return setStatus('Nada encontrado. Tente "artista música" ou cole o link.', true);
       if (j.results.length === 1) return await openByUrl(j.results[0].url);
       setStatus('Escolha a música:');
-      j.results.forEach((r) => {
-        const li = document.createElement('li');
-        const b = document.createElement('button');
-        b.className = 'item';
-        const t = document.createElement('b'); t.textContent = r.title;
-        const a = document.createElement('small'); a.textContent = r.artist;
-        b.append(t, a);
-        b.onclick = () => openByUrl(r.url).catch((e) => setStatus(e.message, true));
-        li.append(b); $('#results').append(li);
+      const groups = groupByArtist(j.results);
+      groups.forEach((g) => {
+        if (groups.length > 1) { const h = document.createElement('li'); h.className = 'ghead'; h.textContent = g.artist + ' · ' + g.items.length; $('#results').append(h); }
+        g.items.forEach((r) => {
+          const li = document.createElement('li');
+          li.append(songButton(r, groups.length === 1, () => openByUrl(r.url).catch((e) => setStatus(e.message, true))));
+          $('#results').append(li);
+        });
       });
     } catch (e) { setStatus(e.message, true); }
   }
@@ -666,23 +665,55 @@
   }
 
   /* ---- recentes ---- */
+  const norm = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  // agrupa por artista (ordem alfabética), músicas em ordem alfabética
+  function groupByArtist(list) {
+    const map = {};
+    list.forEach((r) => { const k = norm(r.artist) || '~'; (map[k] || (map[k] = { artist: r.artist || 'Sem artista', items: [] })).items.push(r); });
+    return Object.keys(map).sort().map((k) => { const g = map[k]; g.items.sort((x, y) => norm(x.title).localeCompare(norm(y.title))); return g; });
+  }
+  const hasTab = (text) => (text || '').split('\n').some((l) => isTabLine(l.replace(/[\u0001\u0002]/g, '')));
+  function songButton(r, showArtist, onclick) {
+    const b = document.createElement('button'); b.className = 'item';
+    const t = document.createElement('b'); t.textContent = r.title || r.url;
+    b.append(t);
+    if (showArtist) { const a = document.createElement('small'); a.textContent = r.artist || ''; b.append(a); }
+    if (r.text && hasTab(r.text)) { const g = document.createElement('i'); g.className = 'tag'; g.textContent = 'Tab'; t.append(' ', g); }
+    b.onclick = onclick;
+    return b;
+  }
   function saveRecent(j) {
     const list = LS.get('cl_recent', []).filter((x) => x.url !== j.url);
     list.unshift({ title: j.title, artist: j.artist, url: j.url, text: j.text });
-    LS.set('cl_recent', list.slice(0, 20));
+    LS.set('cl_recent', list.slice(0, 60));
     renderRecent();
   }
   function renderRecent() {
     const ul = $('#recent'); ul.textContent = '';
-    const list = LS.get('cl_recent', []);
-    if (!list.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'Nada ainda.'; ul.append(li); return; }
-    list.forEach((r) => {
+    const all = LS.get('cl_recent', []);
+    $('#rfilt').hidden = all.length < 6;
+    if (!all.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'Nada ainda.'; ul.append(li); return; }
+    const f = norm($('#rfilt').value);
+    const list = f ? all.filter((r) => norm(r.title).includes(f) || norm(r.artist).includes(f)) : all;
+    if (!list.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'Nenhuma cifra com "' + $('#rfilt').value.trim() + '".'; ul.append(li); return; }
+    const lastArtist = norm(all[0].artist) || '~';
+    groupByArtist(list).forEach((g) => {
       const li = document.createElement('li');
-      const b = document.createElement('button'); b.className = 'item';
-      const t = document.createElement('b'); t.textContent = r.title || r.url;
-      const a = document.createElement('small'); a.textContent = r.artist || '';
-      b.append(t, a); b.onclick = () => openSong(r);
-      li.append(b); ul.append(li);
+      const d = document.createElement('details'); d.className = 'grp';
+      d.open = !!f || (all.length < 6) || (norm(g.artist) || '~') === lastArtist;   // poucas: tudo aberto; muitas: só o artista mais recente
+      const sm = document.createElement('summary');
+      const n = document.createElement('span'); n.textContent = g.artist;
+      const c = document.createElement('em'); c.textContent = g.items.length;
+      sm.append(n, c); d.append(sm);
+      g.items.forEach((r) => {
+        const row = document.createElement('div'); row.className = 'srow';
+        const del = document.createElement('button'); del.className = 'del'; del.textContent = '×';
+        del.setAttribute('aria-label', 'Remover ' + (r.title || 'cifra') + ' dos recentes');
+        del.onclick = () => { LS.set('cl_recent', LS.get('cl_recent', []).filter((x) => x.url !== r.url)); renderRecent(); toast('Removida dos recentes.'); };
+        row.append(songButton(r, false, () => openSong(r)), del);
+        d.append(row);
+      });
+      li.append(d); ul.append(li);
     });
   }
 
@@ -1808,6 +1839,7 @@
       ['cl_recent', 'cl_range', 'cl_tol', 'cl_lyr_ok'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* ok */ } });
       S.range = null; S.tol = 20; $('#vtol').value = '20'; showRange(); renderRecent(); toast('Dados apagados.');
     };
+    $('#rfilt').oninput = renderRecent;
     renderRecent();
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   }
