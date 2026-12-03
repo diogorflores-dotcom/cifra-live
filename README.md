@@ -33,6 +33,7 @@ acompanhamento dos acordes pelo microfone e medidor de afinação da voz.
 - A nota cantada é comparada com a nota mais próxima **do tom da música** e o app diz para onde ir ("Alvo G4 → suba ~1 semitom").
 - **🔊 Nota alvo / 🔊 Tônica** tocam a nota de referência (o microfone fica mudo enquanto toca; prefira fone).
 - **🎤 Calibrar tom**: cante ~12 s de um trecho da música; o app compara as notas cantadas com o tom da cifra e sugere quantos semitons transpor (com nível de confiança e botão Aplicar).
+- **Letra** (beta): reconhecimento de fala do navegador (pt-BR) segue as palavras cantadas e destaca a linha atual, mesmo fora de tom; sem "Acordes" ligado, o acorde marcado acompanha a linha. Exige aceitar um aviso: no Chrome o áudio vai ao Google para virar texto. Pode não funcionar junto com Acordes/Voz em alguns celulares (o microfone é disputado).
 - **Velocímetros** (🎸 Violão e 🎤 Voz): a agulha mostra a média de assertividade da sessão em tempo real e "agora" mostra os últimos 10 s. Toque no velocímetro para ver o detalhe.
 - **🏆 Pontuação** abre o pop-up de assertividade de voz e violão (também aparece ao desligar Voz ou Acordes).
 
