@@ -1,0 +1,27 @@
+# dependências e saídas locais
+node_modules/
+dist/
+__pycache__/
+*.pyc
+coverage/
+
+# segredos e configurações locais (nunca versionar)
+.env
+.env.*
+*.pem
+*.key
+.secrets/
+supabase/.temp/
+supabase/.branches/
+supabase/.env*
+
+# sistema e editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# arquivos temporários e pacotes gerados
+*.zip
+*.log
+*.tmp
