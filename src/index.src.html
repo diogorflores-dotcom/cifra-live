@@ -78,6 +78,8 @@ body.live #vnote{font-size:26px}
 #vmsg{font-size:13px;margin-top:4px}
 #cur,#nxt{cursor:pointer}
 #cdlg,#sdlg,#kdlg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+#lhear{width:100%;font-size:13px}
+.ln.lyr{background:rgba(61,220,132,.13);box-shadow:-4px 0 0 #3ddc84;border-radius:4px}
 #gauges{width:100%;display:flex;justify-content:center;gap:14px;cursor:pointer;margin:2px 0}
 .gauge{flex:1;max-width:170px;text-align:center}
 .gauge svg{display:block;width:100%;height:auto}
@@ -120,6 +122,7 @@ body.live #vnote{font-size:26px}
       <summary>Sobre e privacidade</summary>
       <p>O áudio do microfone é analisado só no seu aparelho: não é gravado nem enviado.</p>
       <p>Ao buscar, o nome ou link que você digitou vai para a função de busca (Supabase), que consulta o Cifra Club. Prints são lidos no aparelho; o leitor e o idioma são baixados de um CDN na primeira vez.</p>
+      <p>A função <b>Letra</b> (opcional) usa o reconhecimento de fala do navegador; no Chrome o áudio vai para o Google para virar texto. Ela só liga se você aceitar o aviso.</p>
       <p>As cifras em "Recentes", seu alcance de voz e suas preferências ficam só neste aparelho.</p>
       <p>As cifras pertencem ao Cifra Club e aos autores; use para estudo pessoal. App independente, sem vínculo com o Cifra Club.</p>
       <button id="wipe" class="btn sm">Apagar dados deste aparelho</button>
@@ -144,6 +147,7 @@ body.live #vnote{font-size:26px}
       <div><small>Agora</small><div id="cur" class="big">–</div><div id="cmatch" aria-label="Reconhecimento do acorde"><i id="cmatchbar"></i></div></div>
       <div><small>Próximo</small><div id="nxt" class="big dim">–</div></div>
       <div id="chint" class="muted"></div>
+      <div id="lhear" class="muted" hidden></div>
       <div id="gauges" hidden role="button" aria-label="Pontuação em tempo real. Toque para ver detalhes">
         <div id="gC" class="gauge" hidden></div><div id="gV" class="gauge" hidden></div>
       </div>
@@ -173,6 +177,7 @@ body.live #vnote{font-size:26px}
     <button id="tScroll" class="chip">Rolar</button>
     <button id="tChords" class="chip">Acordes</button>
     <button id="tVoice" class="chip">Voz</button>
+    <button id="tLyrics" class="chip">Letra</button>
     <input id="speed" type="range" min="5" max="120" value="30" aria-label="Velocidade">
     <button id="exit" class="chip">Sair</button>
     <p id="warn" class="muted" hidden></p>

@@ -390,6 +390,56 @@
     const conf = best.c >= 0.85 && best.c - second.c > 0.05 && distinct >= 4 ? 'alta' : best.c >= 0.7 ? 'média' : 'baixa';
     return { shift: best.s, coverage: best.c, conf, distinct };
   }
+  /* ---- acompanhar a letra pela fala (não depende de afinação) ---- */
+  function normWords(t) {
+    return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/'/g, '').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  }
+  function edit1(a, b) {   // distância de edição <= 1
+    if (a === b) return true;
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+    return a.length > b.length ? a.slice(i + 1) === b.slice(i) : b.slice(i + 1) === a.slice(i);
+  }
+  function wordEq(a, b) {
+    if (a === b) return true;
+    if (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a))) return true;
+    return a.length >= 5 && b.length >= 5 && edit1(a, b);
+  }
+  // lines: [{ i, text }] (só linhas de letra) -> tokens [{ w, li }]
+  function buildLyricIndex(lines) {
+    const tokens = [];
+    lines.forEach((L) => normWords(L.text).forEach((w) => tokens.push({ w, li: L.i })));
+    return tokens;
+  }
+  // Move a posição da letra com as últimas palavras reconhecidas. Só avança (volta só com evidência forte).
+  function lyricStep(st, tokens, rawWords) {
+    const words = rawWords.filter((w) => w.length >= 3).slice(-6);
+    if (!words.length || !tokens.length) return null;
+    const pos = st.pos, wide = (st.miss || 0) >= 4;
+    const lo = wide ? 0 : Math.max(0, pos - 2);
+    const hi = wide ? tokens.length - 1 : Math.min(tokens.length - 1, pos < 0 ? 80 : pos + 30);
+    let best = null;
+    for (let e = lo; e <= hi; e++) {
+      let j = e, m = 0, last = -1;
+      for (let k = words.length - 1; k >= 0; k--) {
+        let found = -1;
+        for (let q = j; q >= Math.max(0, j - 3); q--) if (wordEq(words[k], tokens[q].w)) { found = q; break; }
+        if (found >= 0) { m++; j = found - 1; if (last < 0) last = found; }
+      }
+      if (!m) continue;
+      if (!best || m > best.m || (m === best.m && Math.abs(last - (pos + 1)) < Math.abs(best.last - (pos + 1)))) best = { m, last };
+    }
+    let ok = false;
+    if (best) {
+      if (wide) ok = best.m >= 3;
+      else if (best.m >= 2) ok = best.last >= pos - 2 && (best.last >= pos || best.m >= 3);
+      else if (best.m === 1) { const w = words[words.length - 1]; ok = w.length >= 6 && pos >= 0 && best.last > pos && best.last <= pos + 6; }
+    }
+    if (!ok) { st.miss = (st.miss || 0) + 1; return null; }
+    st.miss = 0; st.pos = best.last;
+    return { pos: best.last, line: tokens[best.last].li };
+  }
   function gradeOf(p) {
     if (p >= 90) return { stars: 5, label: 'Excelente!' };
     if (p >= 75) return { stars: 4, label: 'Muito bom' };
@@ -399,7 +449,7 @@
   }
 
   const api = {
-    nearestScaleNote, guidance, gradeOf, calibrateShift, noteIndex, parseChord, chordTones, transposeChord, freqToNote, detectPitch,
+    nearestScaleNote, guidance, gradeOf, calibrateShift, normWords, wordEq, buildLyricIndex, lyricStep, noteIndex, parseChord, chordTones, transposeChord, freqToNote, detectPitch,
     chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
     pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality,
   };
@@ -425,6 +475,7 @@
     sc: { on: 0, hit: 0, key: 0, dev: 0, total: 0, byPos: {}, recent: [] },
     tgt: null, mute: 0, out: null, cal: null,
     cs: { hit: 0, total: 0, recent: [], byPos: {} },
+    lyr: null, lyrIdx: null,
   };
 
   function toast(msg) {
@@ -548,8 +599,10 @@
     sheet.style.fontSize = S.fs + 'px';
     S.els = []; S.chords = [];
     let ci = 0;
-    S.parsed.lines.forEach((L) => {
-      const d = document.createElement('div');
+    const startCi = [], lineEls = [];
+    S.parsed.lines.forEach((L, li) => {
+      startCi[li] = ci;
+      const d = document.createElement('div'); lineEls[li] = d;
       d.className = 'ln' + (L.chordLine ? ' cl' : '');
       let pending = 0;
       L.segs.forEach((s) => {
@@ -573,6 +626,18 @@
       sheet.append(d);
     });
     S.uniq = Array.from(new Set(S.chords));
+    // linhas de letra (para seguir pela fala) e o primeiro acorde de cada uma
+    const texts = [], fc = {};
+    S.parsed.lines.forEach((L, li) => {
+      if (L.chordLine) return;
+      const t = L.segs.filter((x) => !x.c).map((x) => x.v).join(' ').trim();
+      if (t.length < 3 || /^\[.*\]$/.test(t) || /[-|]{3,}/.test(t) || !/\p{L}{3}/u.test(t)) return;
+      texts.push({ i: li, text: t });
+      const prev = li > 0 && S.parsed.lines[li - 1].chordLine ? startCi[li - 1] : L.segs.some((x) => x.c) ? startCi[li] : null;
+      fc[li] = prev != null && prev < S.chords.length ? prev : null;
+    });
+    S.lyrIdx = { tokens: buildLyricIndex(texts), els: lineEls, fc };
+    if (S.lyr && S.lyr.cur != null) markLyric(S.lyr.cur, false);
     const kn = transposeChord(S.key.label.replace(/m$/, ''), S.tr) + (/m$/.test(S.key.label) ? 'm' : '');
     $('#keyl').textContent = S.tr ? kn + ' (' + (S.tr > 0 ? '+' : '') + S.tr + ')' : kn;
     paintPos();
@@ -690,7 +755,7 @@
     lockScreen(); scrollLoop();
   }
   function stopLive() {
-    cancelCal();
+    cancelCal(); stopLyrics(); chip('#tLyrics', false);
     if (S.voice) scoreSummary();
     closeChord();
     if (S.listen && !S.voice) scoreSummary();
@@ -714,7 +779,7 @@
     (function frame(t) {
       if (!S.live) return;
       const dt = (t - tPrev) / 1000; tPrev = t;
-      if (S.scroll) { y += S.speed * dt; lastSet = y; sheet.scrollTop = y; }
+      if (S.scroll && !S.lyr) { y += S.speed * dt; lastSet = y; sheet.scrollTop = y; }
       requestAnimationFrame(frame);
     })(tPrev);
   }
@@ -1059,6 +1124,55 @@
     $('#vmsg').textContent = (c.which === 'lo' ? 'Grave: ' : 'Agudo: ') + midiName(v) + ' salvo.';
   }
 
+  /* ---- Letra: reconhecimento de fala do navegador segue a música, mesmo fora do tom ---- */
+  function markLyric(li, scroll) {
+    document.querySelectorAll('.ln.lyr').forEach((e) => e.classList.remove('lyr'));
+    const el = S.lyrIdx && S.lyrIdx.els[li]; if (!el) return;
+    el.classList.add('lyr');
+    if (scroll) { const sheet = $('#sheet'); sheet.scrollTo({ top: Math.max(0, el.offsetTop - sheet.clientHeight * 0.3), behavior: 'smooth' }); }
+  }
+  function onSpeech(text) {
+    const L = S.lyr; if (!L || !S.lyrIdx) return;
+    const words = normWords(text);
+    $('#lhear').textContent = '📝 Ouvindo: ' + words.slice(-6).join(' ');
+    const r = lyricStep(L.st, S.lyrIdx.tokens, words.slice(-6));
+    if (!r) return;
+    if (r.line !== L.cur) {
+      L.cur = r.line; markLyric(r.line, true);
+      const fc = S.lyrIdx.fc[r.line];
+      if (!S.listen && fc != null && fc !== S.follow.pos) setPos(fc, false);   // sem escutar o violão, o acorde segue a letra
+    }
+  }
+  async function startLyrics() {
+    const SR = root.SpeechRecognition || root.webkitSpeechRecognition;
+    if (!SR) { toast('Este navegador não tem reconhecimento de fala. Use o Chrome ou um Safari recente.'); return false; }
+    if (!LS.get('cl_lyr_ok', false)) {
+      if (!confirm('A função Letra usa o reconhecimento de fala do seu navegador. No Chrome, o áudio é enviado ao Google para virar texto. Continuar?')) return false;
+      LS.set('cl_lyr_ok', true);
+    }
+    const rec = new SR();
+    rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+    S.lyr = { rec, st: { pos: -1, miss: 0 }, cur: null };
+    rec.onresult = (ev) => {
+      let t = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) t += ev.results[i][0].transcript + ' ';
+      onSpeech(t);
+    };
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { toast('Sem permissão para o reconhecimento de fala.'); stopLyrics(); chip('#tLyrics', false); }
+    };
+    rec.onend = () => { if (S.lyr && S.lyr.rec === rec) { try { rec.start(); } catch (e) { /* reinicia no próximo ciclo */ } } };
+    try { rec.start(); } catch (e) { S.lyr = null; toast('Não consegui iniciar o reconhecimento de fala.'); return false; }
+    $('#lhear').hidden = false; $('#lhear').textContent = '📝 Ouvindo a letra… cante ou fale a música.';
+    return true;
+  }
+  function stopLyrics() {
+    const L = S.lyr; S.lyr = null;
+    if (L) { try { L.rec.onend = null; L.rec.stop(); } catch (e) { /* ok */ } }
+    $('#lhear').hidden = true;
+    document.querySelectorAll('.ln.lyr').forEach((e) => e.classList.remove('lyr'));
+  }
+
   /* ---- calibração: cante um trecho da música e o app sugere o tom ---- */
   async function startCal() {
     if (!S.voice) { await $('#tVoice').onclick(); if (!S.voice) return; }
@@ -1184,6 +1298,10 @@
     $('#vtol').onchange = (e) => { S.tol = +e.target.value; LS.set('cl_tol', S.tol); };
     ['#gC', '#gV'].forEach((id) => { $(id).innerHTML = GAUGE + '<div class="glab">' + (id === '#gC' ? '🎸 Violão' : '🎤 Voz') + '</div><b class="gval">–</b><small class="gsub"> </small>'; });
     $('#gauges').onclick = () => openScore(false);
+    $('#tLyrics').onclick = async () => {
+      if (S.lyr) { stopLyrics(); chip('#tLyrics', false); return; }
+      if (await startLyrics()) chip('#tLyrics', true);
+    };
     $('#vcal').onclick = startCal;
     $('#kclose').onclick = () => { $('#kdlg').hidden = true; };
     $('#kagain').onclick = () => { $('#kdlg').hidden = true; startCal(); };
@@ -1202,7 +1320,7 @@
     $('#vapply').onclick = applyTone;
     $('#wipe').onclick = () => {
       if (!confirm('Apagar cifras recentes, alcance de voz e preferências deste aparelho?')) return;
-      ['cl_recent', 'cl_range', 'cl_tol'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* ok */ } });
+      ['cl_recent', 'cl_range', 'cl_tol', 'cl_lyr_ok'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* ok */ } });
       S.range = null; S.tol = 20; $('#vtol').value = '20'; showRange(); renderRecent(); toast('Dados apagados.');
     };
     renderRecent();
