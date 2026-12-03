@@ -465,6 +465,9 @@
 
   const DEFAULT_API = 'https://wdulvdrilcamsdcnyjfu.supabase.co/functions/v1/cifra';
 
+  // Cores usadas em SVG/canvas (mesmos valores dos tokens em DESIGN.md).
+  const COL = { ok: '#5ad87e', mid: '#f4c947', bad: '#ff6557', acc: '#faab35', fg: '#efe9dc', mut: '#a69d91', line: '#6b6258' };
+  const SMOOTH = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
   const S = {
     song: null, parsed: null, key: null, tr: 0, fs: 14, chords: [], els: [],
     live: false, scroll: false, listen: false, voice: false, speed: 30,
@@ -488,7 +491,7 @@
   /* ---- rede ---- */
   async function callApi(params) {
     const base = LS.get('cl_api', DEFAULT_API);
-    if (!base) throw new Error('Toque em ⚙ e informe a URL da função de busca.');
+    if (!base) throw new Error('Toque em Ajustes e informe a URL da função de busca.');
     const u = new URL(base);
     Object.keys(params).forEach((k) => u.searchParams.set(k, params[k]));
     let r;
@@ -696,23 +699,23 @@
     const maxF = pressed.length ? Math.max.apply(null, pressed) : 0;
     const base = maxF <= rows ? 1 : Math.min.apply(null, pressed);
     const sx = (i) => x0 + i * dx;
-    const line = '#5b6377';
+    const line = COL.line;
     // casas e cordas
     for (let r = 0; r <= rows; r++) svg.append(svgEl('line', { x1: sx(0), x2: sx(5), y1: y0 + r * dy, y2: y0 + r * dy, stroke: line, 'stroke-width': r === 0 && base === 1 ? 5 : 1.5 }));
     for (let i = 0; i < 6; i++) svg.append(svgEl('line', { x1: sx(i), x2: sx(i), y1: y0, y2: y0 + rows * dy, stroke: line, 'stroke-width': 1.5 }));
-    if (base > 1) svg.append(svgEl('text', { x: 4, y: y0 + dy / 2 + 5, fill: '#8b93a7', 'font-size': 14 }, base + 'ª'));
+    if (base > 1) svg.append(svgEl('text', { x: 4, y: y0 + dy / 2 + 5, fill: COL.mut, 'font-size': 14 }, base + 'ª'));
     // pestana
     if (shape.barre && shape.barre.fret >= base && shape.barre.fret < base + rows) {
       const cy = y0 + (shape.barre.fret - base + 0.5) * dy;
-      svg.append(svgEl('rect', { x: sx(shape.barre.from) - 9, y: cy - 9, width: sx(shape.barre.to) - sx(shape.barre.from) + 18, height: 18, rx: 9, fill: '#ff9f1c', opacity: 0.9 }));
+      svg.append(svgEl('rect', { x: sx(shape.barre.from) - 9, y: cy - 9, width: sx(shape.barre.to) - sx(shape.barre.from) + 18, height: 18, rx: 9, fill: COL.acc, opacity: 0.9 }));
     }
     // dedos, cordas soltas e abafadas
     frets.forEach((f, i) => {
-      if (f < 0) svg.append(svgEl('text', { x: sx(i), y: y0 - 12, fill: '#ff5c5c', 'font-size': 16, 'text-anchor': 'middle', 'font-weight': 700 }, '×'));
-      else if (f === 0) svg.append(svgEl('circle', { cx: sx(i), cy: y0 - 17, r: 6, fill: 'none', stroke: '#e8eaf0', 'stroke-width': 2 }));
-      else svg.append(svgEl('circle', { cx: sx(i), cy: y0 + (f - base + 0.5) * dy, r: 10, fill: '#ff9f1c' }));
+      if (f < 0) svg.append(svgEl('text', { x: sx(i), y: y0 - 12, fill: COL.bad, 'font-size': 16, 'text-anchor': 'middle', 'font-weight': 700 }, '×'));
+      else if (f === 0) svg.append(svgEl('circle', { cx: sx(i), cy: y0 - 17, r: 6, fill: 'none', stroke: COL.fg, 'stroke-width': 2 }));
+      else svg.append(svgEl('circle', { cx: sx(i), cy: y0 + (f - base + 0.5) * dy, r: 10, fill: COL.acc }));
     });
-    if (!mini) ['E', 'A', 'D', 'G', 'B', 'E'].forEach((n, i) => svg.append(svgEl('text', { x: sx(i), y: y0 + rows * dy + 20, fill: '#8b93a7', 'font-size': 13, 'text-anchor': 'middle' }, n)));
+    if (!mini) ['E', 'A', 'D', 'G', 'B', 'E'].forEach((n, i) => svg.append(svgEl('text', { x: sx(i), y: y0 + rows * dy + 20, fill: COL.mut, 'font-size': 13, 'text-anchor': 'middle' }, n)));
     return svg;
   }
 
@@ -755,7 +758,7 @@
     if (el && (auto || S.live)) {
       const sheet = $('#sheet');
       const ln = el.parentElement;
-      sheet.scrollTo({ top: Math.max(0, ln.offsetTop - sheet.clientHeight * 0.3), behavior: 'smooth' });
+      sheet.scrollTo({ top: Math.max(0, ln.offsetTop - sheet.clientHeight * 0.3), behavior: SMOOTH });
     }
   }
 
@@ -838,7 +841,7 @@
         if (followStep(S.follow, S.chords, r.chroma) && S.follow.pos !== before) setPos(S.follow.pos, true);
         trackChord(r.chroma);
       } else {
-        $('#cmatchbar').style.width = '0%';
+        $('#cmatchbar').style.transform = 'scaleX(0)';
       }
     }
     if (S.voice) {
@@ -868,7 +871,7 @@
     d.scores.push(curS); if (d.scores.length > 200) d.scores.shift();
     const q = Math.max(0, Math.min(1, (curS - 0.5) / 0.4));
     const bar = $('#cmatchbar');
-    bar.style.width = Math.round(q * 100) + '%'; bar.style.background = 'hsl(' + hueOf(q) + ' 75% 50%)';
+    bar.style.transform = 'scaleX(' + q.toFixed(2) + ')'; bar.style.background = 'hsl(' + hueOf(q) + ' 62% 56%)';
     let best = null, bs = 0;
     S.uniq.forEach((c) => { const s = chordScore(chroma, c); if (s > bs) { bs = s; best = c; } });
     if (best && best !== curName && bs >= 0.75 && bs > curS + 0.15) S.hintN++; else S.hintN = 0;
@@ -920,16 +923,21 @@
     updateCal(now);
   }
 
+  // Agulha do afinador: cents (-50..50) -> deslocamento em px (só transform, sem animar left).
+  function setNeedle(el, cents) {
+    const c = Math.max(-50, Math.min(50, cents));
+    el.style.transform = 'translateX(' + ((c / 100) * $('#vbar').clientWidth).toFixed(1) + 'px)';
+  }
   function showVoice(f, n, target) {
     const note = $('#vnote'), needle = $('#vneedle'), tag = $('#vtag'), tg = $('#vtarget'), gl = $('#vguide');
     tg.textContent = 'Notas do tom ' + keyName() + ': ' + scalePcs().map((p) => SHARP[p]).join(' · ');
-    if (!f) { note.textContent = '–'; needle.style.left = '50%'; tag.textContent = 'Cante…'; tag.className = 'muted'; if (!S.cal) gl.textContent = ''; return; }
-    if (S.cal) { const nn = n; note.textContent = nn.name + nn.octave; needle.style.left = 50 + Math.max(-50, Math.min(50, nn.cents)) + '%'; tag.textContent = ''; return; }
+    if (!f) { note.textContent = '–'; setNeedle(needle, 0); tag.textContent = 'Cante…'; tag.className = 'muted'; if (!S.cal) gl.textContent = ''; return; }
+    if (S.cal) { const nn = n; note.textContent = nn.name + nn.octave; setNeedle(needle, nn.cents); tag.textContent = ''; return; }
     const gd = guidance(target.diff, S.tol);
     gl.className = gd.hit ? 'ok' : Math.abs(target.diff) * 100 <= 2 * S.tol ? 'mid' : 'bad';
-    gl.textContent = gd.hit ? '✔ Nota certa: ' + midiName(target.midi) : '🎯 Alvo ' + midiName(target.midi) + ' → ' + gd.how;
+    gl.textContent = gd.hit ? 'Nota certa: ' + midiName(target.midi) : 'Alvo ' + midiName(target.midi) + ' → ' + gd.how;
     const c = Math.max(-50, Math.min(50, n.cents));
-    needle.style.left = 50 + c + '%';
+    setNeedle(needle, c);
     note.textContent = n.name + n.octave;
     const a = Math.abs(n.cents);
     let msg, cls;
@@ -962,9 +970,9 @@
     for (let m = Math.ceil(lo); m <= hi; m++) {
       const pc = ((m % 12) + 12) % 12;
       if (!sc.includes(pc)) continue;
-      g.fillStyle = pc === tonic ? 'rgba(120,170,255,.34)' : 'rgba(120,170,255,.16)';
+      g.fillStyle = pc === tonic ? 'rgba(250,171,53,.30)' : 'rgba(239,233,220,.13)';
       g.fillRect(0, Y(m) - half, W, Math.max(2, half * 2));
-      g.fillStyle = '#9db8ff';
+      g.fillStyle = COL.mut;
       g.fillText(midiName(m), 3 * dpr, Y(m) - 2 * dpr);
     }
     // nota alvo atual (linha tracejada branca)
@@ -979,7 +987,7 @@
     for (let i = 1; i < S.trail.length; i++) {
       const a = S.trail[i - 1], b = S.trail[i];
       if (a.m == null || b.m == null) continue;
-      g.strokeStyle = b.ok ? '#3ddc84' : b.mid ? '#ffd166' : '#ff5c5c';
+      g.strokeStyle = b.ok ? COL.ok : b.mid ? COL.mid : COL.bad;
       g.beginPath();
       g.moveTo((i - 1 + (60 - S.trail.length)) * step, Y(a.m));
       g.lineTo((i + (60 - S.trail.length)) * step, Y(b.m));
@@ -1024,7 +1032,7 @@
     const cHit = hasC ? P(c.hit, c.total) : null;
     const overall = hasV && hasC ? Math.round((vHit + cHit) / 2) : hasV ? vHit : cHit;
     const gr = gradeOf(overall);
-    $('#sbig').textContent = overall + '%'; $('#sbig').style.color = 'hsl(' + hueOf(overall / 100) + ' 75% 55%)';
+    $('#sbig').textContent = overall + '%'; $('#sbig').style.color = 'hsl(' + hueOf(overall / 100) + ' 62% 56%)';
     $('#sgrade').textContent = '★'.repeat(gr.stars) + '☆'.repeat(5 - gr.stars) + '  ' + gr.label;
     const row = (name, x) => '<div class="mrow"><span>' + name + '</span><div class="mbar"><i style="width:' + x + '%;background:hsl(' + hueOf(x / 100) + ' 75% 50%)"></i></div><b>' + x + '%</b></div>';
     let rows = '';
@@ -1041,21 +1049,21 @@
       lines.push('Voz: ' + Math.round(v.total / 10) + ' s cantando · desvio médio do alvo: ' + Math.round(v.dev / v.total) + '¢');
       const bw = bestWorst(v.byPos);
       if (bw.worst && bw.best && bw.worst.k !== bw.best.k) lines.push('Voz mais difícil no acorde ' + S.chords[bw.worst.k] + ' (' + Math.round(bw.worst.p * 100) + '%)');
-      lines.push(vKey < 70 ? 'Dica: muitas notas fora do tom. Use "🔊 Nota alvo" para ouvir a nota antes de cantar.' : vTune < 70 ? 'Dica: você está no tom, mas oscilando. Segure cada nota com calma.' : 'Dica: tente a tolerância "Afiado" em ⚙ Voz.');
+      lines.push(vKey < 70 ? 'Dica: muitas notas fora do tom. Use "Ouvir nota alvo" para ouvir a nota antes de cantar.' : vTune < 70 ? 'Dica: você está no tom, mas oscilando. Segure cada nota com calma.' : 'Dica: tente a tolerância "Afiado" em "Ajustes da voz".');
     }
     if (hasC && cHit < 60) lines.push('Dica: acordes com pouca clareza. Deixe as cordas soarem e ajuste a afinação do violão.');
     $('#sinfo').textContent = lines.join('\n');
     el.hidden = false;
   }
   /* ---- velocímetros: média de assertividade em tempo real ---- */
-  const GAUGE = '<svg viewBox="0 0 120 68" aria-hidden="true"><path d="M12 60A48 48 0 0 1 36 18.43" stroke="#ff5c5c"/><path d="M36 18.43A48 48 0 0 1 84 18.43" stroke="#ffd166"/><path d="M84 18.43A48 48 0 0 1 108 60" stroke="#3ddc84"/><g class="needle" style="transform:rotate(-90deg)"><line x1="60" y1="60" x2="60" y2="22"/></g><circle cx="60" cy="60" r="5"/></svg>';
+  const GAUGE = '<svg viewBox="0 0 120 68" aria-hidden="true"><path d="M12 60A48 48 0 0 1 36 18.43" stroke="' + COL.bad + '"/><path d="M36 18.43A48 48 0 0 1 84 18.43" stroke="' + COL.mid + '"/><path d="M84 18.43A48 48 0 0 1 108 60" stroke="' + COL.ok + '"/><path class="ticks" d="M28.9 28.9L23.2 23.2M60 16V8M91.1 28.9L96.8 23.2"/><g class="needle" style="transform:rotate(-90deg)"><line x1="60" y1="60" x2="60" y2="22"/></g><circle cx="60" cy="60" r="5"/></svg>';
   function setGauge(id, stat) {
     const el = $(id); if (!el) return;
     const v = stat.total ? stat.hit / stat.total : null;
     el.querySelector('.needle').style.transform = 'rotate(' + ((v == null ? 0 : v) - 0.5) * 180 + 'deg)';
     const b = el.querySelector('.gval');
     b.textContent = v == null ? '–' : Math.round(v * 100) + '%';
-    b.style.color = v == null ? '' : 'hsl(' + hueOf(v) + ' 75% 55%)';
+    b.style.color = v == null ? '' : 'hsl(' + hueOf(v) + ' 62% 56%)';
     const r = stat.recent;
     el.querySelector('.gsub').textContent = r.length ? 'agora ' + Math.round((100 * r.reduce((a, x) => a + x, 0)) / r.length) + '%' : ' ';
   }
@@ -1085,7 +1093,7 @@
     });
     g.connect(ctx.destination);
     S.mute = performance.now() + dur * 1000 + 300;
-    toast('🔊 ' + midiName(midi));
+    toast('' + midiName(midi));
   }
   function centreMidi() {
     const v = S.sess.length ? median(S.sess.slice(-60)) : S.range && S.range.lo != null ? (S.range.lo + S.range.hi) / 2 : 60;
@@ -1143,12 +1151,12 @@
     document.querySelectorAll('.ln.lyr').forEach((e) => e.classList.remove('lyr'));
     const el = S.lyrIdx && S.lyrIdx.els[li]; if (!el) return;
     el.classList.add('lyr');
-    if (scroll) { const sheet = $('#sheet'); sheet.scrollTo({ top: Math.max(0, el.offsetTop - sheet.clientHeight * 0.3), behavior: 'smooth' }); }
+    if (scroll) { const sheet = $('#sheet'); sheet.scrollTo({ top: Math.max(0, el.offsetTop - sheet.clientHeight * 0.3), behavior: SMOOTH }); }
   }
   function onSpeech(text) {
     const L = S.lyr; if (!L || !S.lyrIdx) return;
     const words = normWords(text);
-    $('#lhear').textContent = '📝 Ouvindo: ' + words.slice(-6).join(' ');
+    $('#lhear').textContent = 'Ouvindo: ' + words.slice(-6).join(' ');
     const r = lyricStep(L.st, S.lyrIdx.tokens, words.slice(-6));
     if (!r) return;
     if (r.line !== L.cur) {
@@ -1177,7 +1185,7 @@
     };
     rec.onend = () => { if (S.lyr && S.lyr.rec === rec) { try { rec.start(); } catch (e) { /* reinicia no próximo ciclo */ } } };
     try { rec.start(); } catch (e) { S.lyr = null; toast('Não consegui iniciar o reconhecimento de fala.'); return false; }
-    $('#lhear').hidden = false; $('#lhear').textContent = '📝 Ouvindo a letra… cante ou fale a música.';
+    $('#lhear').hidden = false; $('#lhear').textContent = 'Ouvindo a letra… cante ou fale a música.';
     return true;
   }
   function stopLyrics() {
@@ -1198,12 +1206,12 @@
     const c = S.cal; if (!c) return;
     const g = $('#vguide');
     if (c.phase === 'wait') {
-      g.textContent = '🎤 Prepare-se… ' + Math.max(1, Math.ceil((c.end - now) / 1000));
+      g.textContent = 'Prepare-se… ' + Math.max(1, Math.ceil((c.end - now) / 1000));
       if (now >= c.end) { c.phase = 'listen'; c.end = now + 12000; c.vals = []; }
       return;
     }
     if (now < c.end) {
-      g.textContent = '🎤 Cante um trecho da música (como se sente confortável)… ' + Math.ceil((c.end - now) / 1000) + ' s';
+      g.textContent = 'Cante um trecho da música (como se sente confortável)… ' + Math.ceil((c.end - now) / 1000) + ' s';
       return;
     }
     S.cal = null; g.textContent = '';
@@ -1223,7 +1231,7 @@
     const range = 'Você cantou de ' + midiName(lo) + ' a ' + midiName(hi) + '.\n';
     const sure = r.conf === 'alta' ? '' : r.conf === 'média' ? '\nConfiança média: cante outro trecho para confirmar.' : '\nConfiança baixa: poucas notas ou muito variadas. Tente de novo com a melodia principal.';
     if (r.shift === 0) {
-      $('#ktitle').textContent = '✔ O tom atual combina com você';
+      $('#ktitle').textContent = 'O tom atual combina com você';
       body.textContent = range + 'A cifra em ' + keyName() + ' encaixa nas notas que você cantou (' + Math.round(r.coverage * 100) + '%).' + sure;
     } else {
       S.shift = r.shift;
@@ -1312,7 +1320,7 @@
     S.tol = LS.get('cl_tol', 20); $('#vtol').value = String(S.tol);
     S.range = LS.get('cl_range', null); showRange();
     $('#vtol').onchange = (e) => { S.tol = +e.target.value; LS.set('cl_tol', S.tol); };
-    ['#gC', '#gV'].forEach((id) => { $(id).innerHTML = GAUGE + '<div class="glab">' + (id === '#gC' ? '🎸 Violão' : '🎤 Voz') + '</div><b class="gval">–</b><small class="gsub"> </small>'; });
+    ['#gC', '#gV'].forEach((id) => { $(id).innerHTML = GAUGE + '<div class="glab">' + (id === '#gC' ? 'Violão' : 'Voz') + '</div><b class="gval">–</b><small class="gsub"> </small>'; });
     $('#gauges').onclick = () => openScore(false);
     $('#tLyrics').onclick = async () => {
       if (S.lyr) { stopLyrics(); chip('#tLyrics', false); return; }
