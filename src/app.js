@@ -636,6 +636,75 @@
     } catch (e) { setStatus(e.message, true); }
   }
 
+  /* ---- sugestões ao digitar + músicas do artista (mais famosas primeiro, depois A-Z) ---- */
+  const sugCache = {}, artistCache = {};
+  let sugN = 0, sugT = null;
+  function head(text, cls) { const h = document.createElement('li'); h.className = cls || 'ghead'; h.textContent = text; $('#results').append(h); }
+  function rowLi(btn) { const li = document.createElement('li'); li.append(btn); $('#results').append(li); }
+  function renderSuggest(q, d) {
+    $('#results').textContent = ''; setStatus('');
+    if (!d.artists.length && !d.songs.length) { setStatus('Nenhuma sugestão. Toque em Buscar para procurar "' + q + '".'); return; }
+    if (d.artists.length) {
+      head('Artistas');
+      d.artists.slice(0, 5).forEach((a) => {
+        const b = document.createElement('button'); b.className = 'item arrow';
+        const t = document.createElement('b'); t.textContent = a.name;
+        const m = document.createElement('small'); m.textContent = 'Ver músicas';
+        b.append(t, m); b.onclick = () => openArtist(a); rowLi(b);
+      });
+    }
+    if (d.songs.length) {
+      head('Músicas');
+      d.songs.forEach((r) => rowLi(songButton(r, true, () => openByUrl(r.url).catch((e) => setStatus(e.message, true)))));
+    }
+  }
+  function onType() {
+    clearTimeout(sugT);
+    const q = $('#q').value.trim();
+    if (!q) { sugN++; $('#results').textContent = ''; setStatus(''); return; }
+    if (q.length < 2 || URL_RE.test(q)) return;
+    sugT = setTimeout(async () => {
+      const key = norm(q), n = ++sugN;
+      try {
+        const d = sugCache[key] || (sugCache[key] = await callApi({ suggest: q }));
+        if (n === sugN) renderSuggest(q, d);
+      } catch (e) { delete sugCache[key]; /* sugestão é só um extra: erros ficam quietos */ }
+    }, 250);
+  }
+  async function openArtist(a) {
+    sugN++;
+    $('#results').textContent = ''; setStatus('Carregando as músicas de ' + a.name + '…');
+    try {
+      const d = artistCache[a.slug] || (artistCache[a.slug] = await callApi({ artist: a.slug }));
+      renderArtist(a.name || d.name, d);
+    } catch (e) { delete artistCache[a.slug]; setStatus('Não consegui carregar as músicas desse artista agora.', true); }
+  }
+  function renderArtist(name, d) {
+    const ul = $('#results'); ul.textContent = ''; setStatus('');
+    const all = (d.all || []).slice().sort((x, y) => norm(x.title).localeCompare(norm(y.title), 'pt'));
+    const li = document.createElement('li'); li.className = 'ahead';
+    const t = document.createElement('div');
+    const b = document.createElement('b'); b.textContent = name;
+    const c = document.createElement('small'); c.textContent = all.length + ' músicas';
+    t.append(b, c);
+    const back = document.createElement('button'); back.className = 'ib'; back.textContent = 'Voltar'; back.setAttribute('aria-label', 'Voltar às sugestões');
+    back.onclick = () => { const q = $('#q').value.trim(), s = sugCache[norm(q)]; if (s) renderSuggest(q, s); else { ul.textContent = ''; } };
+    li.append(t, back); ul.append(li);
+    const open = (r) => () => openByUrl(r.url).catch((e) => setStatus(e.message, true));
+    if (d.top && d.top.length) {
+      head('Mais famosas');
+      d.top.forEach((r) => rowLi(songButton(r, false, open(r))));
+    }
+    head('Todas · ordem alfabética');
+    let letter = '';
+    all.forEach((r) => {
+      const ch = norm(r.title).charAt(0), L = /[a-z]/.test(ch) ? ch.toUpperCase() : '#';
+      if (L !== letter) { letter = L; head(L, 'lhead'); }
+      rowLi(songButton(r, false, open(r)));
+    });
+    ul.scrollIntoView({ block: 'start', behavior: SMOOTH });
+  }
+
   /* ---- print (OCR no aparelho) ---- */
   function loadTesseract() {
     return new Promise((res, rej) => {
@@ -1852,6 +1921,7 @@
       S.range = null; S.tol = 20; $('#vtol').value = '20'; showRange(); renderRecent(); toast('Dados apagados.');
     };
     $('#rfilt').oninput = renderRecent;
+    $('#q').addEventListener('input', onType);
     renderRecent();
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   }
