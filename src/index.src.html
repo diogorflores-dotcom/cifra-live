@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#140f0c">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://wdulvdrilcamsdcnyjfu.supabase.co https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://wdulvdrilcamsdcnyjfu.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.webmanifest">
@@ -210,7 +210,6 @@ body.letra #hud{max-height:40vh}
       <input id="q" type="search" placeholder="Nome da música ou link do Cifra Club" autocomplete="off" enterkeyhint="search">
       <button id="go" class="btn pri">Buscar</button>
     </div>
-    <label class="btn" style="width:100%">Enviar print<input id="img" type="file" accept="image/*" hidden></label>
     <p id="status" class="muted"></p>
     <ul id="results" class="list"></ul>
     <h2>Recentes</h2>

@@ -705,34 +705,6 @@
     ul.scrollIntoView({ block: 'start', behavior: SMOOTH });
   }
 
-  /* ---- print (OCR no aparelho) ---- */
-  function loadTesseract() {
-    return new Promise((res, rej) => {
-      if (root.Tesseract) return res(root.Tesseract);
-      const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-      s.onload = () => res(root.Tesseract);
-      s.onerror = () => rej(new Error('Não consegui carregar o leitor de imagem (precisa de internet).'));
-      document.head.append(s);
-    });
-  }
-  async function fromImage(file) {
-    try {
-      setStatus('Lendo o print… (na 1ª vez baixa o idioma, pode demorar)');
-      const T = await loadTesseract();
-      const { data } = await T.recognize(file, 'por');
-      const text = data.text || '';
-      const m = URL_RE.exec(text);
-      if (m) return search(m[0]);
-      const lines = text.split('\n').map((l) => l.replace(/[^\p{L}\p{N}\s'-]/gu, ' ').replace(/\s+/g, ' ').trim()).filter((l) => l.length >= 3);
-      if (!lines.length) return setStatus('Não consegui ler texto nesse print.', true);
-      const q = lines.slice(0, 2).join(' ');
-      $('#q').value = q;
-      toast('Li: "' + q + '". Ajuste se precisar.');
-      search(q);
-    } catch (e) { setStatus(e.message, true); }
-  }
-
   /* ---- recentes ---- */
   const norm = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   // agrupa por artista (ordem alfabética), músicas em ordem alfabética
@@ -1813,7 +1785,6 @@
   function init() {
     $('#go').onclick = () => search($('#q').value);
     $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') search($('#q').value); });
-    $('#img').onchange = (e) => { const f = e.target.files[0]; if (f) fromImage(f); e.target.value = ''; };
     $('#cfg').onclick = () => {
       const v = prompt('URL da função de busca (Supabase Edge Function "cifra"):', LS.get('cl_api', DEFAULT_API));
       if (v !== null) { LS.set('cl_api', v.trim()); toast('Salvo.'); }
