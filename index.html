@@ -42,6 +42,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:var(--t
 .bar{display:flex;align-items:center;gap:calc(var(--u)*3);padding:max(10px,env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--line)}
 .bar h1{font:800 var(--t5)/1 var(--f-display);letter-spacing:.06em;text-transform:uppercase;margin:0;flex:1}
 .bar h1 span{color:var(--acc)}
+.logo{width:42px;height:42px;flex:0 0 auto;margin-right:calc(var(--u)*-1)}
+/* marca d'água do início: o mesmo logo, grande e quase invisível, atrás do conteúdo */
+.wm{position:absolute;z-index:0;right:-14%;bottom:-4%;width:min(105vw,560px);height:min(105vw,560px);opacity:.055;pointer-events:none}
+#home>.bar,#home>.pad{position:relative;z-index:1}
 .ttl{flex:1;min-width:0;display:flex;flex-direction:column}
 .ttl b{font:700 var(--t4)/1.1 var(--f-display);letter-spacing:.03em;text-transform:uppercase}
 .ttl b,.ttl small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -163,8 +167,10 @@ body.letra #hud{max-height:40vh}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="logo-mark" viewBox="0 0 120 120" style="color:var(--acc,#faab35)"><path d="M60 6C90 6 110 22 110 52C110 82 84 108 60 114C36 108 10 82 10 52C10 22 30 6 60 6Z" fill="none" stroke="var(--acc,#faab35)" stroke-width="7" stroke-linejoin="round"/><line x1="20.5" y1="57.6" x2="15.8" y2="55.9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="27.8" y1="45.0" x2="24.0" y2="41.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="39.0" y1="35.6" x2="36.5" y2="31.3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="52.7" y1="30.6" x2="51.8" y2="25.7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="67.3" y1="30.6" x2="68.2" y2="25.7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="81.0" y1="35.6" x2="83.5" y2="31.3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="92.2" y1="45.0" x2="96.0" y2="41.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="99.5" y1="57.6" x2="104.2" y2="55.9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><path d="M29.4 59.6A33 33 0 0 1 46.6 41.9" fill="none" stroke="var(--bad,#ff6557)" stroke-width="8" stroke-linecap="butt"/><path d="M48.7 41.0A33 33 0 0 1 71.3 41.0" fill="none" stroke="var(--mid,#f4c947)" stroke-width="8" stroke-linecap="butt"/><path d="M73.4 41.9A33 33 0 0 1 90.6 59.6" fill="none" stroke="var(--ok,#5ad87e)" stroke-width="8" stroke-linecap="butt"/><line x1="60" y1="72" x2="82.2" y2="43.6" stroke="var(--fg,#efe9dc)" stroke-width="4.5" stroke-linecap="round"/><circle cx="60" cy="72" r="6" fill="var(--acc,#faab35)"/></symbol></defs></svg>
 <div id="home" class="screen">
-  <header class="bar"><h1>Cifra<span>.</span>Live</h1><button id="cfg" class="ib" aria-label="Configurar">Ajustes</button></header>
+  <svg class="wm" aria-hidden="true" focusable="false"><use href="#logo-mark"/></svg>
+  <header class="bar"><svg class="logo" role="img" aria-label="Cifra Live"><use href="#logo-mark"/></svg><h1>Cifra<span>.</span>Live</h1><button id="cfg" class="ib" aria-label="Configurar">Ajustes</button></header>
   <div class="pad">
     <div class="row">
       <input id="q" type="search" placeholder="Nome da música ou link do Cifra Club" autocomplete="off" enterkeyhint="search">
