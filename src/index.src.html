@@ -196,7 +196,9 @@ body.letra #hud{max-height:40vh}
 .chead b{font:800 var(--t5)/1 var(--f-display);letter-spacing:.04em;text-transform:uppercase;color:var(--acc)}
 #cdraw{width:min(60vw,220px);margin:6px auto}
 .crow{display:flex;align-items:center;justify-content:center;gap:12px;margin:2px 0 8px}
-.best{float:right;font:700 var(--t3)/1.2 var(--f-display);font-style:normal;letter-spacing:.04em;margin-left:8px;align-self:flex-end}
+.item small{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.best{margin-block:-4px;font:700 var(--t3)/1 var(--f-display);font-style:normal;letter-spacing:.04em;white-space:nowrap}
+.item b .best{margin-left:6px}
 #fav.on{color:var(--acc);border-color:var(--acc)}
 #bbody{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 #bbody .row{margin:4px 0 0}
@@ -227,6 +229,10 @@ body.letra #hud{max-height:40vh}
 @keyframes handin{from{transform:translateY(100%);opacity:0}}
 @keyframes songin{from{transform:translateY(60%);opacity:.2}}
 .join{display:block;text-align:center}
+.genres{display:flex;flex-wrap:wrap;gap:6px}
+.sug .tag{margin-left:0}
+.gsel{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:var(--t2)}
+.gsel select{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:var(--r1);padding:10px;font:var(--t3) var(--f-ui)}
 .sug{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border:1px solid var(--line);border-radius:var(--r1)}
 .sug b{font:700 var(--t4) var(--f-display);text-transform:uppercase;letter-spacing:.03em}
 .sug span{font-size:var(--t2)}

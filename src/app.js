@@ -309,6 +309,9 @@
     return best;
   }
 
+  // Tira o selo do site do nome da música.
+  const cleanTitle = (t) => (t || '').replace(/\s*\(cifra verificada\)/i, '').trim();
+
   /* ---- recorde, cadernos e passagem de música ---- */
   const MIN_TICKS = 200;   // ~20 s tocando para valer como recorde
   function bestScore(prev, hit, total) {
@@ -364,6 +367,21 @@
       rest.forEach((r, i) => { const s = transitionScore(out[out.length - 1].text, r.text); if (s > bs) { bs = s; best = i; } });
       out.push(rest.splice(best, 1)[0]);
     }
+    return out;
+  }
+
+  const transposeText = (text, n) => (n ? (text || '').replace(/\u0001([^\u0002]*)\u0002/g, (_, c) => '\u0001' + transposeChord(c, n) + '\u0002') : text);
+  // Semitons para transpor b e emendar melhor em a. 0 quando já emenda ou quando o ganho é pequeno.
+  function bestShift(a, b) {
+    const base = transitionScore(a, b);
+    if (base >= 3) return 0;
+    let best = 0, bs = base;
+    [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6].forEach((n) => { const s = transitionScore(a, transposeText(b, n)); if (s > bs) { bs = s; best = n; } });
+    return bs - base >= 2 ? best : 0;
+  }
+  function chainShifts(songs) {
+    const out = [];
+    songs.forEach((r, i) => out.push(i ? bestShift(transposeText(songs[i - 1].text, out[i - 1]), r.text) : 0));
     return out;
   }
 
@@ -657,7 +675,7 @@
   const api = {
     nearestScaleNote, guidance, gradeOf, calibrateShift, normWords, wordEq, buildLyricIndex, lyricStep, noteIndex, parseChord, chordTones, transposeChord, freqToNote, detectPitch,
     lyricJump, isTabLine, tabRepeat, parseTabs, mixSegments, tabScore, tabStep, chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
-    pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality, similarChords, bestScore, moveItem, isLastChord, handoffStep, changesLeft, transitionScore, orderByTransition, pickShape, setShape, clearShape,
+    pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality, cleanTitle, similarChords, bestScore, moveItem, isLastChord, handoffStep, changesLeft, transitionScore, orderByTransition, transposeText, bestShift, chainShifts, pickShape, setShape, clearShape,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;
@@ -824,12 +842,13 @@
   const hasTab = (text) => (text || '').split('\n').some((l) => isTabLine(l.replace(/[\u0001\u0002]/g, '')));
   function songButton(r, showArtist, onclick) {
     const b = document.createElement('button'); b.className = 'item';
-    const t = document.createElement('b'); t.textContent = r.title || r.url;
+    const t = document.createElement('b'); t.textContent = cleanTitle(r.title) || r.url;
     b.append(t);
-    if (showArtist) { const a = document.createElement('small'); a.textContent = r.artist || ''; b.append(a); }
+    let a = null;
+    if (showArtist) { a = document.createElement('small'); const n = document.createElement('span'); n.textContent = r.artist || ''; a.append(n); b.append(a); }
     if (r.text && hasTab(r.text)) { const g = document.createElement('i'); g.className = 'tag'; g.textContent = 'Tab'; t.append(' ', g); }
     const best = LS.get('cl_best', {})[r.url || r.title];
-    if (best != null) { const p = document.createElement('i'); p.className = 'best'; p.textContent = best + '%'; p.style.color = 'hsl(' + hueOf(best / 100) + ' 62% 56%)'; p.title = 'Maior nota no modo Acordes'; b.append(p); }
+    if (best != null) { const p = document.createElement('i'); p.className = 'best'; p.textContent = best + '%'; p.style.color = 'hsl(' + hueOf(best / 100) + ' 62% 56%)'; p.title = 'Maior nota no modo Acordes'; if (a) a.append(p); else t.append(' ', p); }
     b.onclick = onclick;
     return b;
   }
@@ -869,16 +888,16 @@
   }
 
   /* ---- cifra ---- */
-  function openSong(j) {
+  function openSong(j, tr) {
     stopLive();
     S.book = null;
-    loadSong(j);
+    loadSong(j, tr);
   }
-  function loadSong(j) {
-    S.song = j; S.parsed = parseSong(j.text); S.tr = 0; S.mix.on = false; S.mix.k = 0; S.follow = { pos: -1, cand: -1, votes: 0 }; S.sess = []; S.ch = {}; S.hintN = 0; S.cs = { hit: 0, total: 0, recent: [], byPos: {} };
+  function loadSong(j, tr) {
+    S.song = j; S.parsed = parseSong(j.text); S.tr = tr || 0; S.mix.on = false; S.mix.k = 0; S.follow = { pos: -1, cand: -1, votes: 0 }; S.sess = []; S.ch = {}; S.hintN = 0; S.cs = { hit: 0, total: 0, recent: [], byPos: {} };
     S.key = estimateKey(S.parsed.chords);
     S.shapes = LS.get('cl_shapes', {})[songKey()] || null;
-    $('#stitle').textContent = j.title || 'Cifra';
+    $('#stitle').textContent = cleanTitle(j.title) || 'Cifra';
     $('#sartist').textContent = j.artist || '';
     S.hand = {};
     renderSheet(); show('song'); paintFav();
@@ -1746,11 +1765,12 @@
   function showBooks(view) {
     const body = $('#bbody'); body.textContent = '';
     $('#bdlg').hidden = false;
-    if (view.k === 'sug') { showSuggested(body); return; }
+    if (view.k === 'sug') { showSuggested(body, view.g); return; }
     const all = books(), book = view.k === 'book' && all.find((b) => b.id === view.id);
     $('#btitle').textContent = view.k === 'fav' ? 'Salvar em' : book ? book.name : 'Meus cadernos';
     if (view.k === 'fav') {
       const j = S.song, song = { title: j.title, artist: j.artist, url: j.url, text: j.text };
+      body.append(genreSelect(genreOf(j), 'Gênero desta música', (g) => { const m = LS.get('cl_genre', {}); m[j.url || j.title] = g; LS.set('cl_genre', m); }));
       all.forEach((b) => {
         const l = mk('label', 'bcheck'), c = mk('input'); c.type = 'checkbox'; c.checked = b.songs.some((x) => sameSong(x, song));
         c.onchange = () => changeBook(b.id, (x) => { x.songs = x.songs.filter((y) => !sameSong(y, song)); if (c.checked) x.songs.push(song); });
@@ -1766,13 +1786,25 @@
       return;
     }
     if (!book.songs.length) body.append(mk('p', 'muted', 'Caderno vazio. Abra uma cifra e toque na estrela.'));
+    if (book.rec) body.append(mk('p', 'muted', 'Ordem de um pot-pourri gravado por ' + book.rec + '.'));
+    body.append(genreSelect(book.genre, 'Gênero do caderno', (g) => { changeBook(book.id, (b) => { b.genre = g || null; }); showBooks(view); }));
+    const au = mk('label', 'bcheck'), ac = mk('input'); ac.type = 'checkbox'; ac.checked = book.auto !== false;
+    ac.onchange = () => { changeBook(book.id, (b) => { b.auto = ac.checked; }); showBooks(view); };
+    au.append(ac, mk('span', '', 'Ajustar o tom sozinho para emendar')); body.append(au);
+    const shifts = bookShifts(book);
     book.songs.forEach((r, i) => {
       const row = mk('div', 'srow brow');
       const move = (d) => { changeBook(book.id, (b) => { b.songs = moveItem(b.songs, i, d); }); showBooks(view); };
       const up = mkBtn('del', '↑', 'Subir ' + r.title, () => move(-1)), down = mkBtn('del', '↓', 'Descer ' + r.title, () => move(1));
       up.disabled = i === 0; down.disabled = i === book.songs.length - 1;
-      if (i > 0) body.append(mk('small', 'join', '↓ ' + transitionLabel(transitionScore(book.songs[i - 1].text, r.text))));
-      row.append(songButton(r, true, () => { $('#bdlg').hidden = true; openSong(r); S.book = { id: book.id, key: r.url || r.title }; paintPos(); }), up, down,
+      if (i > 0) {
+        const p = book.songs[i - 1];
+        const parts = [transitionLabel(transitionScore(transposeText(p.text, shifts[i - 1]), transposeText(r.text, shifts[i])))];
+        if (shifts[i]) parts.push('tom ' + semis(shifts[i]));
+        if (grooveChange(p, r)) parts.push('muda a batida');
+        body.append(mk('small', 'join', '↓ ' + parts.join(' · ')));
+      }
+      row.append(songButton(r, true, () => openFromBook(book.id, i)), up, down,
         mkBtn('del', '×', 'Tirar ' + r.title + ' do caderno', () => { changeBook(book.id, (b) => { b.songs.splice(i, 1); }); showBooks(view); }));
       body.append(row);
     });
@@ -1784,21 +1816,41 @@
   }
 
   /* ---- cadernos sugeridos ---- */
+  const GENRES = ['Pagode', 'Samba', 'Sertanejo', 'Forró', 'Reggae', 'Rock', 'Roda de violão', 'Pop'];
+  const pl = (list) => list.map((t) => ['Turma do Pagode', t]);
+  // rec = sequência de um pot-pourri gravado (mantém a ordem). Sem rec = sugestão do app (ordenada pelos acordes).
   const SUGGESTED = [
-    { name: 'Rock BR anos 80', songs: [['Titãs', 'Sonífera Ilha'], ['RPM', 'Alvorada Voraz'], ['Os Paralamas do Sucesso', 'Meu Erro'], ['Legião Urbana', 'Tempo Perdido'], ['Capital Inicial', 'Primeiros Erros'], ['Barão Vermelho', 'Pro Dia Nascer Feliz']] },
-    { name: 'Roda de violão', songs: [['Legião Urbana', 'Pais e Filhos'], ['Raul Seixas', 'Tente Outra Vez'], ['Cássia Eller', 'Malandragem'], ['Raul Seixas', 'Metamorfose Ambulante'], ['Skank', 'Vou Deixar']] },
-    { name: 'Pop leve', songs: [['Nando Reis', 'Por Onde Andei'], ['Armandinho', 'Desenho de Deus'], ['Natiruts', 'Quero Ser Feliz Também'], ['Charlie Brown Jr.', 'Só Os Loucos Sabem'], ['Jota Quest', 'Só Hoje']] },
+    { genre: 'Pagode', rec: 'Turma do Pagode', name: 'Desliga e Vem', songs: pl(['Desliga e Vem', 'Gamei', 'Gandaia']) },
+    { genre: 'Pagode', rec: 'Turma do Pagode', name: 'Zé do Caroço', songs: pl(['Ainda É Tempo Pra Ser Feliz', 'Fogueira de Uma Paixão', 'Zé do Caroço']) },
+    { genre: 'Pagode', rec: 'Turma do Pagode e Fundo de Quintal', name: 'Batucada', songs: [['Fundo de Quintal', 'A Batucada Dos Nossos Tantãs'], ['Fundo de Quintal', 'Vai Lá, Vai Lá']] },
+    { genre: 'Samba', rec: 'Alcione', name: 'Não Deixe o Samba Morrer', songs: [['Alcione', 'O Surdo'], ['Alcione', 'Pandeiro É Meu Nome'], ['Alcione', 'Não Deixe o Samba Morrer']] },
+    { genre: 'Samba', rec: 'Diogo Nogueira', name: 'Martinho da Vila', songs: ['Segure Tudo', 'Casa de Bamba', 'Quem É do Mar Não Enjoa', 'Pra Que Dinheiro'].map((t) => ['Martinho da Vila', t]) },
+    { genre: 'Sertanejo', rec: 'Marília Mendonça e Maiara & Maraisa', name: 'Modão', songs: ['Chora Viola', 'Caminheiro', 'Ladrão de Mulher', 'O Campeão', 'A Vaca Já Foi Pro Brejo'].map((t) => ['Marília Mendonça', t]) },
+    { genre: 'Forró', rec: 'Fulô de Mandacaru', name: 'Xote', songs: [['Luiz Gonzaga', 'O Xote das Meninas'], ['Luiz Gonzaga', 'Numa Sala de Reboco']] },
+    { genre: 'Forró', rec: 'Adelmário Coêlho', name: 'Juazeiro, Petrolina', songs: ['Juazeiro, Petrolina', 'Procurando Tu', 'Neném Mulher'].map((t) => ['Adelmário Coêlho', t]) },
+    { genre: 'Reggae', name: 'Reggae Natiruts', songs: ['Presente de Um Beija-Flor', 'Andei Só', 'Meu Reggae É Roots', 'Quero Ser Feliz Também'].map((t) => ['Natiruts', t]) },
+    { genre: 'Rock', name: 'Rock BR anos 80', songs: [['Titãs', 'Sonífera Ilha'], ['RPM', 'Alvorada Voraz'], ['Os Paralamas do Sucesso', 'Meu Erro'], ['Legião Urbana', 'Tempo Perdido'], ['Capital Inicial', 'Primeiros Erros'], ['Barão Vermelho', 'Pro Dia Nascer Feliz']] },
+    { genre: 'Rock', rec: 'Raul Seixas', name: 'Rock antigo', songs: ['Estúpido Cupido', 'Banho de Lua', 'Lacinhos Cor de Rosa'].map((t) => ['Raul Seixas', t]) },
+    { genre: 'Roda de violão', name: 'Roda de violão', songs: [['Legião Urbana', 'Pais e Filhos'], ['Raul Seixas', 'Tente Outra Vez'], ['Cássia Eller', 'Malandragem'], ['Raul Seixas', 'Metamorfose Ambulante'], ['Skank', 'Vou Deixar']] },
+    { genre: 'Pop', name: 'Pop leve', songs: [['Nando Reis', 'Por Onde Andei'], ['Armandinho', 'Desenho de Deus'], ['Natiruts', 'Quero Ser Feliz Também'], ['Charlie Brown Jr.', 'Só Os Loucos Sabem'], ['Jota Quest', 'Só Hoje']] },
   ];
   const savedSongs = () => {
     const seen = new Set(), out = [];
     books().reduce((a, b) => a.concat(b.songs), LS.get('cl_recent', [])).forEach((r) => { const k = r.url || r.title; if (r.text && !seen.has(k)) { seen.add(k); out.push(r); } });
     return out;
   };
-  async function fetchSong(artist, title) {
-    const have = savedSongs().find((r) => norm(r.title) === norm(title) && norm(r.artist) === norm(artist));
+  async function fetchSong(artist, title, anyArtist) {
+    const key = (t) => norm(cleanTitle(t)).replace(/[^a-z0-9]+/g, ' ').trim();
+    const byArtist = (r) => norm(r.artist).includes(norm(artist)) || norm(artist).includes(norm(r.artist));
+    const have = savedSongs().find((r) => key(r.title) === key(title) && byArtist(r));
     if (have) return have;
-    const j = await callApi({ q: artist + ' ' + title });
-    const hit = (j.results || []).find((r) => norm(r.title) === norm(title) && (norm(r.artist).includes(norm(artist)) || norm(artist).includes(norm(r.artist))));
+    let j = await callApi({ q: artist + ' ' + title });
+    let hit = (j.results || []).find((r) => key(r.title) === key(title) && byArtist(r));
+    if (!hit && anyArtist) {
+      j = await callApi({ q: title });
+      const same = (j.results || []).filter((r) => key(r.title) === key(title));
+      hit = same.find(byArtist) || same[0];
+    }
     if (!hit) return null;
     const s = await callApi({ url: hit.url });
     return { title: s.title, artist: s.artist, url: s.url, text: s.text };
@@ -1806,32 +1858,74 @@
   async function createSuggested(sg, btn) {
     if (S.sugBusy) return;
     S.sugBusy = true;
-    const got = [];
+    const got = [], other = [];
     for (let i = 0; i < sg.songs.length; i++) {
       btn.textContent = 'Buscando ' + (i + 1) + ' de ' + sg.songs.length + '…';
-      try { const s = await fetchSong(sg.songs[i][0], sg.songs[i][1]); if (s) got.push(s); } catch (e) { /* segue com as outras */ }
+      try {
+        const want = sg.songs[i], s = await fetchSong(want[0], want[1], !!sg.rec);
+        if (s) { got.push(Object.assign({}, s, { genre: sg.genre })); if (!norm(s.artist).includes(norm(want[0])) && !norm(want[0]).includes(norm(s.artist))) other.push(cleanTitle(s.title)); }
+      } catch (e) { /* segue com as outras */ }
     }
     S.sugBusy = false; btn.textContent = 'Criar caderno';
-    if (!got.length) { toast('Não consegui buscar as músicas. Confira a conexão.'); return; }
-    const b = newBook(sg.name);
-    changeBook(b.id, (x) => { x.songs = orderByTransition(got); });
-    if (got.length < sg.songs.length) toast((sg.songs.length - got.length) + ' música(s) não encontrada(s).');
+    if (!got.length) { toast('Não achei essas cifras. Confira a conexão ou tente outro caderno.'); return; }
+    const b = newBook(sg.genre === sg.name ? sg.name : sg.genre + ' · ' + sg.name);
+    changeBook(b.id, (x) => { x.genre = sg.genre; x.rec = sg.rec || null; x.songs = sg.rec ? got : orderByTransition(got); });
+    const msg = [];
+    if (got.length < sg.songs.length) msg.push((sg.songs.length - got.length) + ' música(s) não encontrada(s)');
+    if (other.length) msg.push('confira o intérprete de ' + other.join(', '));
+    if (msg.length) toast(msg.join(' · ') + '.');
     if (!$('#bdlg').hidden && btn.isConnected) showBooks({ k: 'book', id: b.id });
   }
-  function showSuggested(body) {
-    body.append(mk('p', 'muted', 'Sugestões do app. Ao criar, as músicas são ordenadas pelos acordes e pelo tom para facilitar a emenda. O ritmo não é analisado.'));
-    const mine = savedSongs();
-    const card = (name, detail, label, onclick) => {
-      const d = mk('div', 'sug'); const b = mkBtn('chip sm', label, null, () => onclick(b));
-      d.append(mk('b', '', name), mk('span', 'muted', detail), b); body.append(d);
+  function showSuggested(body, genre) {
+    $('#btitle').textContent = 'Sugeridos';
+    const bar = mk('div', 'genres');
+    ['Todos'].concat(GENRES).forEach((g) => { const on = (genre || 'Todos') === g; const b = mkBtn('chip sm' + (on ? ' on' : ''), g, null, () => showBooks({ k: 'sug', g: g === 'Todos' ? null : g })); b.setAttribute('aria-pressed', on); bar.append(b); });
+    body.append(bar);
+    const card = (tag, name, detail, onclick) => {
+      const d = mk('div', 'sug'); const b = mkBtn('chip sm', 'Criar caderno', null, () => onclick(b));
+      d.append(mk('i', 'tag', tag), mk('b', '', name), mk('span', 'muted', detail), b); body.append(d);
     };
-    if (mine.length >= 3) {
+    const saved = savedSongs(), mine = genre ? saved.filter((s) => genreOf(s) === genre) : saved;
+    if (mine.length >= (genre ? 2 : 3)) {
       const chain = orderByTransition(mine).slice(0, 8);
-      card('Das suas músicas', chain.map((s) => s.title).join(' → '), 'Criar caderno', () => { const b = newBook('Das suas músicas'); changeBook(b.id, (x) => { x.songs = chain; }); showBooks({ k: 'book', id: b.id }); });
+      card('Das suas músicas', genre || 'Todas', chain.map((s) => cleanTitle(s.title)).join(' → '), () => { const b = newBook('Minhas · ' + (genre || 'todas')); changeBook(b.id, (x) => { x.genre = genre || null; x.songs = chain; }); showBooks({ k: 'book', id: b.id }); });
     }
-    SUGGESTED.forEach((sg) => card(sg.name, sg.songs.map((s) => s[1] + ' (' + s[0] + ')').join(' · '), 'Criar caderno', (b) => createSuggested(sg, b)));
+    SUGGESTED.filter((sg) => !genre || sg.genre === genre).forEach((sg) => card(sg.rec ? 'Pot-pourri gravado' : 'Sugestão do app', sg.genre + ' · ' + sg.name,
+      sg.songs.map((s) => s[1]).join(sg.rec ? ' → ' : ' · ') + (sg.rec ? ' (gravado por ' + sg.rec + ')' : ''), (b) => createSuggested(sg, b)));
     body.append(mkBtn('chip sm', '‹ Cadernos', null, () => showBooks({ k: 'list' })));
   }
+  // Gênero marcado na música, ou no caderno onde ela está.
+  function genreOf(song) {
+    const marks = LS.get('cl_genre', {}), k = song.url || song.title;
+    if (marks[k] != null) return marks[k] || null;
+    if (song.genre) return song.genre;
+    const b = books().find((x) => x.genre && x.songs.some((y) => sameSong(y, song)));
+    return b ? b.genre : null;
+  }
+  function genreSelect(value, label, onchange) {
+    const l = mk('label', 'gsel'), sel = mk('select');
+    [''].concat(GENRES).forEach((g) => { const o = mk('option', '', g || 'Sem gênero'); o.value = g; sel.append(o); });
+    sel.value = value || ''; sel.onchange = () => onchange(sel.value);
+    l.append(mk('span', 'muted', label), sel);
+    return l;
+  }
+  // Tom de cada música do caderno: só muda quando a emenda original é ruim.
+  const bookShifts = (book) => (book.auto === false ? book.songs.map(() => 0) : chainShifts(book.songs));
+  function openFromBook(id, i) {
+    const b = books().find((x) => x.id === id), r = b.songs[i], tr = bookShifts(b)[i];
+    $('#bdlg').hidden = true;
+    openSong(r, tr);
+    S.book = { id, key: r.url || r.title };
+    paintPos();
+    if (tr) toast('Tom ajustado ' + semis(tr) + ' para emendar. "Acordes originais" desfaz.');
+  }
+  const semis = (n) => (n > 0 ? '+' : '') + n;
+  // Tom da próxima, calculado sobre o tom em que esta está sendo tocada.
+  function nextShift(song) {
+    const b = books().find((x) => x.id === S.book.id);
+    return !b || b.auto === false ? 0 : bestShift(transposeText(S.song.text, S.tr), song.text);
+  }
+  const grooveChange = (a, b) => { const x = genreOf(a), y = genreOf(b); return !!(x && y && x !== y); };
 
   /* ---- passagem para a próxima música do caderno ---- */
   function nextInBook() {
@@ -1847,8 +1941,8 @@
     if (!S.live || pos < 0 || changesLeft(S.chords, pos) > 2) return null;
     const song = nextInBook();
     if (!song) return null;
-    const parsed = parseSong(song.text), first = parsed.chords[0];
-    return first ? { song, first, parsed, last: isLastChord(S.chords, pos) } : null;
+    const tr = nextShift(song), parsed = parseSong(transposeText(song.text, tr)), first = parsed.chords[0];
+    return first ? { song, tr, first, parsed, last: isLastChord(S.chords, pos) } : null;
   }
   // Tela dividida: em cima o fim desta música, embaixo o começo da próxima.
   function paintHandoff(h) {
@@ -1857,7 +1951,7 @@
     document.body.classList.toggle('ending', !!h);
     if (!h) { S.hand = {}; return; }
     if (!h.last) S.hand = {};
-    $('#handt').textContent = h.song.title || 'Próxima música';
+    $('#handt').textContent = cleanTitle(h.song.title) || 'Próxima música';
     // sequência: acorde atual, o que falta desta e os primeiros da próxima
     const seq = $('#handseq'); seq.textContent = '';
     let i = S.follow.pos;
@@ -1868,7 +1962,11 @@
     $('#handc').textContent = !h.last ? 'Termine a música: depois vem ' + h.first
       : !S.listen ? 'Começa em ' + h.first
       : 'Toque ' + h.first + ' para mudar' + (similarChords(S.chords[S.follow.pos], h.first) ? ' (faça uma pausa antes)' : '');
-    const key = h.song.url || h.song.title, box = $('#handprev');
+    const notes = [];
+    if (h.tr) notes.push('tom ' + semis(h.tr));
+    if (grooveChange(S.song, h.song)) notes.push('muda a batida');
+    if (notes.length) $('#handc').textContent += ' · ' + notes.join(' · ');
+    const key = (h.song.url || h.song.title) + '|' + h.tr, box = $('#handprev');
     if (box.dataset.key !== key) {
       box.dataset.key = key; box.textContent = '';
       let first = true;
@@ -1889,15 +1987,16 @@
     const song = nextInBook();
     if (!song) return;
     saveBest();
+    const tr = nextShift(song);
     cancelCal(); closeChord(); closeScore(); tabStopPlay(false);
     if (S.lyr) { stopLyrics(); chip('#tLyrics', false); }
     S.mix.on = false; chip('#tMix', false); S.tab.st.i = -1;
     S.book = { id: S.book.id, key: song.url || song.title };
-    loadSong(song);
+    loadSong(song, tr);
     y = 0; tPrev = performance.now();
     if (heard) setPos(0, true);
     const sh = $('#sheet'); sh.classList.remove('enter'); void sh.offsetWidth; sh.classList.add('enter');
-    toast('Agora: ' + (song.title || 'próxima música'));
+    toast('Agora: ' + (cleanTitle(song.title) || 'próxima música') + (tr ? ' · tom ' + semis(tr) : ''));
   }
 
   // Som de referência (seno suave) para achar a nota. O microfone fica mudo enquanto toca.
@@ -2277,7 +2376,7 @@
     $('#vapply').onclick = applyTone;
     $('#wipe').onclick = () => {
       if (!confirm('Apagar cifras recentes, cadernos, notas, alcance de voz e preferências deste aparelho?')) return;
-      ['cl_recent', 'cl_range', 'cl_tol', 'cl_lyr_ok', 'cl_shapes', 'cl_best', 'cl_books'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* ok */ } });
+      ['cl_recent', 'cl_range', 'cl_tol', 'cl_lyr_ok', 'cl_shapes', 'cl_best', 'cl_books', 'cl_genre'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* ok */ } });
       S.shapes = null; S.range = null; S.tol = 20; $('#vtol').value = '20'; showRange(); renderRecent(); toast('Dados apagados.');
     };
     $('#rfilt').oninput = renderRecent;
