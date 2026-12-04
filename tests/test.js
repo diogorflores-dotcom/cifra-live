@@ -204,6 +204,15 @@ t('emenda entre músicas', () => {
   assert.deepStrictEqual(L.orderByTransition([{ id: 1, text: a }, { id: 2, text: far }, { id: 3, text: near }]).map((x) => x.id), [1, 3, 2]);
 });
 
+t('transposição automática para emendar', () => {
+  const song = (...c) => c.map((x) => '\u0001' + x + '\u0002').join(' ');
+  const a = song('C', 'F', 'G', 'C'), near = song('C', 'G', 'F', 'C'), far = song('F#', 'B', 'C#', 'F#');
+  assert.strictEqual(L.bestShift(a, near), 0);
+  const n = L.bestShift(a, far);
+  assert.ok(n !== 0 && L.transitionScore(a, L.transposeText(far, n)) >= 5, String(n));
+  assert.deepStrictEqual(L.chainShifts([{ text: a }, { text: far }, { text: far }]), [0, n, n]);
+});
+
 // ---------- diagramas de acordes ----------
 t('chordShapes: toda forma só soa notas do acorde e inclui a fundamental', () => {
   const NAMES = L.SHARP;
