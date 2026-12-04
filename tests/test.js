@@ -173,6 +173,37 @@ t('variação do acorde: uma posição, todos iguais e restaurar', () => {
   assert.deepStrictEqual(s, { all: {}, at: {} });
 });
 
+t('recorde, ordem do caderno e último acorde', () => {
+  assert.strictEqual(L.bestScore(undefined, 30, 30), null);      // pouco tempo não vale
+  assert.strictEqual(L.bestScore(undefined, 174, 200), 87);
+  assert.strictEqual(L.bestScore(87, 100, 200), 87);
+  assert.strictEqual(L.bestScore(87, 190, 200), 95);
+  assert.deepStrictEqual(L.moveItem([1, 2, 3], 2, -1), [1, 3, 2]);
+  assert.deepStrictEqual(L.moveItem([1, 2, 3], 0, -1), [1, 2, 3]);
+  assert.ok(L.isLastChord(['C', 'E', 'E/G#'], 1) && L.isLastChord(['C', 'E'], 1));
+  assert.ok(!L.isLastChord(['C', 'E'], 0) && !L.isLastChord(['C'], -1));
+});
+
+t('passagem para a próxima música', () => {
+  const C = (n) => L.chromaFromSpectrum(guitarChord(n), SR, N).chroma;
+  const run = (st, cur, first, ch, n) => { let r = false; for (let i = 0; i < n; i++) r = L.handoffStep(st, cur, first, ch) || r; return r; };
+  assert.ok(!run({}, 'E', 'Am', C('E'), 40), 'mudou ouvindo o último acorde');
+  assert.ok(run({}, 'E', 'Am', C('Am'), 20));
+  const st = {};
+  assert.ok(!run(st, 'Am', 'Am', C('Am'), 40), 'mesmo acorde sem pausa');
+  run(st, 'Am', 'Am', null, 10);
+  assert.ok(run(st, 'Am', 'Am', C('Am'), 4));
+});
+
+t('emenda entre músicas', () => {
+  const song = (...c) => c.map((x) => '\u0001' + x + '\u0002').join(' ');
+  assert.strictEqual(L.changesLeft(['C', 'F', 'G', 'C'], 1), 2);
+  assert.strictEqual(L.changesLeft(['C', 'E', 'E/G#'], 1), 0);
+  const a = song('C', 'F', 'G', 'C'), near = song('C', 'G', 'F', 'C'), far = song('F#', 'B', 'C#', 'F#');
+  assert.ok(L.transitionScore(a, near) > L.transitionScore(a, far));
+  assert.deepStrictEqual(L.orderByTransition([{ id: 1, text: a }, { id: 2, text: far }, { id: 3, text: near }]).map((x) => x.id), [1, 3, 2]);
+});
+
 // ---------- diagramas de acordes ----------
 t('chordShapes: toda forma só soa notas do acorde e inclui a fundamental', () => {
   const NAMES = L.SHARP;
