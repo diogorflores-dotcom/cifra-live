@@ -161,7 +161,7 @@ body.letra #hud{max-height:40vh}
 #vextra select{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:var(--r1);padding:6px 8px;font:var(--t2) var(--f-ui)}
 #vmsg{font-size:var(--t1);margin-top:4px}
 #cur,#nxt{cursor:pointer}
-#cdlg,#sdlg,#kdlg{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--bg) 72%,transparent);display:flex;align-items:flex-end;justify-content:center}
+#cdlg,#sdlg,#kdlg,#bdlg{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--bg) 72%,transparent);display:flex;align-items:flex-end;justify-content:center}
 #lhear{width:100%;font-size:var(--t1)}
 .ln.lyr{background:color-mix(in srgb,var(--ok) 13%,transparent);box-shadow:-4px 0 0 var(--ok);border-radius:var(--r1)}
 #toprow{width:100%;display:flex;flex-wrap:nowrap;align-items:flex-end;gap:calc(var(--u)*2)}
@@ -196,6 +196,49 @@ body.letra #hud{max-height:40vh}
 .chead b{font:800 var(--t5)/1 var(--f-display);letter-spacing:.04em;text-transform:uppercase;color:var(--acc)}
 #cdraw{width:min(60vw,220px);margin:6px auto}
 .crow{display:flex;align-items:center;justify-content:center;gap:12px;margin:2px 0 8px}
+.best{float:right;font:700 var(--t3)/1.2 var(--f-display);font-style:normal;letter-spacing:.04em;margin-left:8px;align-self:flex-end}
+#fav.on{color:var(--acc);border-color:var(--acc)}
+#bbody{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+#bbody .row{margin:4px 0 0}
+.bitem{font-weight:600}
+.bcheck{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.bcheck input{width:22px;height:22px;accent-color:var(--acc)}
+.brow{border:1px solid var(--line);border-radius:var(--r1);flex-shrink:0}
+.brow .item{flex:1;min-width:0;border:0}
+.brow .del{flex-basis:40px}
+.brow .del:disabled{opacity:.25}
+#hand{flex:0 0 46%;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px 14px;background:var(--raised);border-top:4px solid var(--acc);animation:handin .45s var(--ease)}
+#hand[hidden]{display:none}
+.handhead{display:flex;align-items:center;gap:12px}
+.handhead div{flex:1;min-width:0;display:flex;flex-direction:column}
+.handhead b{font:800 var(--t4)/1.15 var(--f-display);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#handseq{display:flex;align-items:center;gap:8px;overflow:hidden;white-space:nowrap;flex-shrink:0;padding:3px 0}
+#handseq b{font:800 var(--t4)/1 var(--f-display)}
+#handseq i{font-style:normal;color:var(--mut)}
+#handseq .cutline{color:var(--acc)}
+#handseq .nx{color:var(--acc)}
+#handseq .first{background:var(--acc);color:var(--ink);border-radius:var(--r1);padding:3px 8px}
+#handc{color:var(--acc);font-weight:600;font-size:var(--t2);flex-shrink:0}
+.handbody{flex:1;min-height:0;display:flex;gap:10px;border-top:1px dashed var(--line);padding-top:6px}
+#handprev{flex:1;min-width:0;overflow:auto;font:var(--t2)/1.45 var(--f-mono)}
+#handprev .ln{white-space:pre}
+#handmini{align-self:flex-start;cursor:default}
+#sheet.enter{animation:songin .7s var(--ease)}
+@keyframes handin{from{transform:translateY(100%);opacity:0}}
+@keyframes songin{from{transform:translateY(60%);opacity:.2}}
+.join{display:block;text-align:center}
+.sug{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border:1px solid var(--line);border-radius:var(--r1)}
+.sug b{font:700 var(--t4) var(--f-display);text-transform:uppercase;letter-spacing:.03em}
+.sug span{font-size:var(--t2)}
+#bbody>*{flex-shrink:0}
+body.ending #nxt{color:var(--acc)}
+@keyframes handin{from{transform:translateY(100%);opacity:0}}
+@keyframes handglow{50%{background:color-mix(in srgb,var(--acc) 24%,var(--raised))}}
+#wipein{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;background:var(--acc);color:var(--ink);pointer-events:none}
+#wipein small{color:var(--ink)}
+#wipein b{font:800 var(--t6)/1 var(--f-display);text-transform:uppercase}
+#wipein.run{animation:wipe 1.8s var(--ease) forwards}
+@keyframes wipe{0%{transform:translateX(100%)}22%,70%{transform:none;opacity:1}100%{transform:translateX(-100%);opacity:.6}}
 #cvopt{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
 #cvopt[hidden]{display:none}
 #cvopt label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:var(--t2);cursor:pointer}
@@ -209,7 +252,7 @@ body.letra #hud{max-height:40vh}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="logo-mark" viewBox="0 0 120 120" style="color:var(--acc,#faab35)"><path d="M60 6C90 6 110 22 110 52C110 82 84 108 60 114C36 108 10 82 10 52C10 22 30 6 60 6Z" fill="none" stroke="var(--acc,#faab35)" stroke-width="7" stroke-linejoin="round"/><line x1="20.5" y1="57.6" x2="15.8" y2="55.9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="27.8" y1="45.0" x2="24.0" y2="41.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="39.0" y1="35.6" x2="36.5" y2="31.3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="52.7" y1="30.6" x2="51.8" y2="25.7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="67.3" y1="30.6" x2="68.2" y2="25.7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="81.0" y1="35.6" x2="83.5" y2="31.3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="92.2" y1="45.0" x2="96.0" y2="41.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><line x1="99.5" y1="57.6" x2="104.2" y2="55.9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><path d="M29.4 59.6A33 33 0 0 1 46.6 41.9" fill="none" stroke="var(--bad,#ff6557)" stroke-width="8" stroke-linecap="butt"/><path d="M48.7 41.0A33 33 0 0 1 71.3 41.0" fill="none" stroke="var(--mid,#f4c947)" stroke-width="8" stroke-linecap="butt"/><path d="M73.4 41.9A33 33 0 0 1 90.6 59.6" fill="none" stroke="var(--ok,#5ad87e)" stroke-width="8" stroke-linecap="butt"/><line x1="60" y1="72" x2="82.2" y2="43.6" stroke="var(--fg,#efe9dc)" stroke-width="4.5" stroke-linecap="round"/><circle cx="60" cy="72" r="6" fill="var(--acc,#faab35)"/></symbol></defs></svg>
 <div id="home" class="screen">
   <svg class="wm" aria-hidden="true" focusable="false"><use href="#logo-mark"/></svg>
-  <header class="bar"><svg class="logo" role="img" aria-label="Cifra Live"><use href="#logo-mark"/></svg><h1>Cifra<span>.</span>Live</h1><button id="cfg" class="ib" aria-label="Configurar">Ajustes</button></header>
+  <header class="bar"><svg class="logo" role="img" aria-label="Cifra Live"><use href="#logo-mark"/></svg><h1>Cifra<span>.</span>Live</h1><button id="reload" class="ib" aria-label="Recarregar app" title="Recarregar app"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg></button><button id="books" class="ib" aria-label="Meus cadernos" title="Meus cadernos"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM4 18h15M9 8h6"/></svg></button><button id="cfg" class="ib" aria-label="Configurar">Ajustes</button></header>
   <div class="pad">
     <div class="row">
       <input id="q" type="search" placeholder="Nome da música ou link do Cifra Club" autocomplete="off" enterkeyhint="search">
@@ -238,6 +281,7 @@ body.letra #hud{max-height:40vh}
     <button id="back" class="ib" aria-label="Voltar">←</button>
     <svg class="logo sm" role="img" aria-label="Cifra Live"><use href="#logo-mark"/></svg>
     <div class="ttl"><b id="stitle"></b><small id="sartist"></small></div>
+    <button id="fav" class="ib" aria-label="Salvar em um caderno">☆</button>
     <button id="golive" class="btn pri sm">Ao vivo</button>
   </header>
   <div id="tools" class="tools">
@@ -286,6 +330,12 @@ body.letra #hud{max-height:40vh}
     </div>
   </div>
   <div id="sheet"></div>
+  <div id="hand" hidden>
+    <div class="handhead"><div><small>A seguir</small><b id="handt"></b></div><button id="handgo" class="btn pri sm">Ir agora</button></div>
+    <div id="handseq" aria-label="Sequência de acordes"></div>
+    <span id="handc" role="status"></span>
+    <div class="handbody"><div id="handprev"></div><div id="handmini" class="mini"></div></div>
+  </div>
   <div id="ctl" hidden>
     <button id="tScroll" class="chip" aria-label="Rolar" title="Rolar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg><span class="lb">Rolar</span></button>
     <button id="tChords" class="chip" aria-label="Acordes" title="Acordes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12M6 9h12M6 14h12M6 19h12M6 4v15M12 4v15M18 4v15"/><circle cx="9" cy="11.5" r="1.8" fill="currentColor"/><circle cx="15" cy="16.5" r="1.8" fill="currentColor"/></svg><span class="lb">Acordes</span></button>
@@ -309,6 +359,12 @@ body.letra #hud{max-height:40vh}
     <div id="cvopt"><label><input type="checkbox" id="call"> Usar em todos os <b id="calln"></b> da música</label><button id="crest" class="chip sm">Restaurar original</button></div>
     <div id="cinfo" class="muted"></div>
     <button id="cmark" class="btn pri" style="width:100%">Marcar posição aqui</button>
+  </div>
+</div>
+<div id="bdlg" hidden>
+  <div class="cbox" role="dialog" aria-label="Meus cadernos">
+    <div class="chead"><b id="btitle"></b><button id="bclose" class="ib" aria-label="Fechar">Fechar</button></div>
+    <div id="bbody"></div>
   </div>
 </div>
 <div id="sdlg" hidden>

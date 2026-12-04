@@ -309,6 +309,64 @@
     return best;
   }
 
+  /* ---- recorde, cadernos e passagem de música ---- */
+  const MIN_TICKS = 200;   // ~20 s tocando para valer como recorde
+  function bestScore(prev, hit, total) {
+    if (total < MIN_TICKS) return prev == null ? null : prev;
+    const p = Math.round((100 * hit) / total);
+    return prev == null || p > prev ? p : prev;
+  }
+  function moveItem(list, i, d) {
+    const out = list.slice(), j = i + d;
+    if (i < 0 || i >= out.length || j < 0 || j >= out.length) return out;
+    const x = out[i]; out[i] = out[j]; out[j] = x;
+    return out;
+  }
+  // Está no último acorde (daqui até o fim nada soa claramente diferente).
+  function isLastChord(chords, pos) { return pos >= 0 && pos === chords.length - 1 || (pos >= 0 && nextContrast(chords, pos) < 0); }
+  // Ouve se a próxima música começou. cur = último acorde, first = primeiro da próxima; chroma null = silêncio.
+  // Se os dois soam parecidos, exige antes uma pausa, para não pular enquanto o último acorde ainda soa.
+  function handoffStep(st, cur, first, chroma) {
+    st.t = (st.t || 0) + 1;
+    if (!chroma) { st.quiet = (st.quiet || 0) + 1; if (st.quiet >= 8) st.paused = true; st.n = 0; return false; }
+    st.quiet = 0;
+    const s = chordScore(chroma, first);
+    const heard = similarChords(cur, first) ? st.paused && s >= 0.7 : s >= 0.7 && s > chordScore(chroma, cur) + 0.08;
+    st.n = heard && st.t > 10 ? (st.n || 0) + 1 : 0;
+    return st.n >= 3;
+  }
+
+  // Quantas mudanças de som faltam até o fim da música.
+  function changesLeft(chords, pos) {
+    let n = 0, i = pos;
+    while (i >= 0 && (i = nextContrast(chords, i)) >= 0) n++;
+    return n;
+  }
+  // Facilidade de emendar a música a em b, pelos acordes (a cifra não traz o ritmo). 0..6
+  function transitionScore(textA, textB) {
+    const a = parseSong(textA).chords, b = parseSong(textB).chords;
+    const x = a.length && parseChord(a[a.length - 1]), y = b.length && parseChord(b[0]);
+    if (!x || !y) return 0;
+    const ty = chordTones(y);
+    let s = chordTones(x).filter((p) => ty.includes(p)).length;          // notas em comum na emenda (até 3 contam)
+    s = Math.min(3, s);
+    const tonic = (list) => { const k = estimateKey(list).label, c = parseChord(k); return c ? (c.root + (/m$/.test(k) ? 3 : 0)) % 12 : null; };
+    const ka = tonic(a), kb = tonic(b);                                   // relativos menores contam como o mesmo tom
+    if (ka != null && kb != null) { const d = (kb - ka + 12) % 12; s += d === 0 ? 3 : d === 5 || d === 7 ? 2 : 0; }
+    return s;
+  }
+  const transitionLabel = (s) => (s >= 5 ? 'Emenda fácil' : s >= 3 ? 'Emenda média' : 'Pede uma pausa');
+  // Mantém a primeira e vai escolhendo a que emenda melhor.
+  function orderByTransition(songs) {
+    const rest = songs.slice(), out = rest.splice(0, 1);
+    while (rest.length) {
+      let best = 0, bs = -1;
+      rest.forEach((r, i) => { const s = transitionScore(out[out.length - 1].text, r.text); if (s > bs) { bs = s; best = i; } });
+      out.push(rest.splice(best, 1)[0]);
+    }
+    return out;
+  }
+
   /* ---- variação escolhida para cada acorde ---- */
   // store = { all: { nome: casas }, at: { posição: { n: nome, f: casas } } }. A escolha de uma posição vale mais que a geral.
   const shapeId = (sh) => sh.frets.join(',');
@@ -599,7 +657,7 @@
   const api = {
     nearestScaleNote, guidance, gradeOf, calibrateShift, normWords, wordEq, buildLyricIndex, lyricStep, noteIndex, parseChord, chordTones, transposeChord, freqToNote, detectPitch,
     lyricJump, isTabLine, tabRepeat, parseTabs, mixSegments, tabScore, tabStep, chromaFromSpectrum, chordScore, followStep, estimateKey, parseSong, median, SHARP, FLAT,
-    pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality, similarChords, pickShape, setShape, clearShape,
+    pct, midiName, suggestShift, chordShapes, shapeNotes, OPEN, recognitionQuality, similarChords, bestScore, moveItem, isLastChord, handoffStep, changesLeft, transitionScore, orderByTransition, pickShape, setShape, clearShape,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;
@@ -770,6 +828,8 @@
     b.append(t);
     if (showArtist) { const a = document.createElement('small'); a.textContent = r.artist || ''; b.append(a); }
     if (r.text && hasTab(r.text)) { const g = document.createElement('i'); g.className = 'tag'; g.textContent = 'Tab'; t.append(' ', g); }
+    const best = LS.get('cl_best', {})[r.url || r.title];
+    if (best != null) { const p = document.createElement('i'); p.className = 'best'; p.textContent = best + '%'; p.style.color = 'hsl(' + hueOf(best / 100) + ' 62% 56%)'; p.title = 'Maior nota no modo Acordes'; b.append(p); }
     b.onclick = onclick;
     return b;
   }
@@ -811,12 +871,17 @@
   /* ---- cifra ---- */
   function openSong(j) {
     stopLive();
+    S.book = null;
+    loadSong(j);
+  }
+  function loadSong(j) {
     S.song = j; S.parsed = parseSong(j.text); S.tr = 0; S.mix.on = false; S.mix.k = 0; S.follow = { pos: -1, cand: -1, votes: 0 }; S.sess = []; S.ch = {}; S.hintN = 0; S.cs = { hit: 0, total: 0, recent: [], byPos: {} };
     S.key = estimateKey(S.parsed.chords);
     S.shapes = LS.get('cl_shapes', {})[songKey()] || null;
     $('#stitle').textContent = j.title || 'Cifra';
     $('#sartist').textContent = j.artist || '';
-    renderSheet(); show('song');
+    S.hand = {};
+    renderSheet(); show('song'); paintFav();
     $('#sheet').scrollTop = 0;
   }
 
@@ -924,9 +989,12 @@
         e.style.boxShadow = '0 0 0 1px hsl(' + h + ' 70% 40%)';
       }
     });
+    const hand = handoffInfo();
+    if (hand && S.nextIdx < 0) nxt = hand.first;
     $('#cur').textContent = cur; $('#nxt').textContent = nxt;
     paintMini('#dCur', pos >= 0 ? cur : null, pos);
-    paintMini('#dNxt', S.nextIdx >= 0 ? nxt : null, S.nextIdx);
+    paintMini('#dNxt', S.nextIdx >= 0 || hand ? nxt : null, S.nextIdx);
+    paintHandoff(hand);
   }
   // Esquema pequeno do acorde na barra de cima (refaz só quando o acorde muda).
   function paintMini(sel, name, idx) {
@@ -1074,6 +1142,7 @@
     document.body.classList.add('live');
     $('#tools').hidden = true; $('#golive').hidden = true; $('#hud').hidden = false; $('#ctl').hidden = false;
     lockScreen(); scrollLoop();
+    paintPos();
     if (S.chords.length) setChords(true);   // modo padrão: Acordes já ligado
   }
   async function setChords(on) {
@@ -1085,7 +1154,7 @@
       S.cs = { hit: 0, total: 0, recent: [], byPos: {} };
     } else scoreSummary();
     S.listen = on; chip('#tChords', on); updateWarn(); maybeStopAudio();
-    mixCheck();
+    mixCheck(); paintPos();
   }
   function stopLive() {
     setFs(false);
@@ -1094,7 +1163,7 @@
     closeChord();
     if (S.listen && !S.voice) scoreSummary();
     S.live = false; S.scroll = false; $('#speed').hidden = true; S.listen = false; S.voice = false;
-    document.body.classList.remove('live');
+    document.body.classList.remove('live', 'ending'); $('#hand').hidden = true;
     ['#tScroll', '#tChords', '#tVoice', '#tTab', '#tMix'].forEach((x) => chip(x, false)); S.mix.on = false;
     tabStopPlay(false); S.tab.on = false; $('#tPlay').hidden = $('#tSpd').hidden = true; tabMark(false);
     $('#tools').hidden = false; $('#golive').hidden = false; $('#hud').hidden = true; $('#ctl').hidden = true;
@@ -1359,6 +1428,8 @@
     if (S.listen && S.chords.length && chPh) {
       A.an.getFloatFrequencyData(A.spec);
       const r = chromaFromSpectrum(A.spec, A.ctx.sampleRate, A.an.fftSize);
+      const hand = handoffInfo();
+      if (hand && hand.last && handoffStep(S.hand, S.chords[S.follow.pos], hand.first, r.peakDb > -65 ? r.chroma : null)) { goNext(true); return; }
       if (r.peakDb > -65) {
         const before = S.follow.pos;
         if (mseg) {
@@ -1591,6 +1662,7 @@
     const cHit = hasC ? P(c.hit, c.total) : null;
     const overall = hasV && hasC ? Math.round((vHit + cHit) / 2) : hasV ? vHit : cHit;
     const gr = gradeOf(overall);
+    const record = hasC ? saveBest() : null;
     $('#sbig').textContent = overall + '%'; $('#sbig').style.color = 'hsl(' + hueOf(overall / 100) + ' 62% 56%)';
     $('#sgrade').textContent = '★'.repeat(gr.stars) + '☆'.repeat(5 - gr.stars) + '  ' + gr.label;
     const row = (name, x) => '<div class="mrow"><span>' + name + '</span><div class="mbar"><i style="width:' + x + '%;background:hsl(' + hueOf(x / 100) + ' 75% 50%)"></i></div><b>' + x + '%</b></div>';
@@ -1611,6 +1683,7 @@
       lines.push(vKey < 70 ? 'Dica: muitas notas fora do tom. Use "Ouvir nota alvo" para ouvir a nota antes de cantar.' : vTune < 70 ? 'Dica: você está no tom, mas oscilando. Segure cada nota com calma.' : 'Dica: tente a tolerância "Afiado" em "Ajustes da voz".');
     }
     if (hasC && cHit < 60) lines.push('Dica: acordes com pouca clareza. Deixe as cordas soarem e ajuste a afinação do violão.');
+    if (record != null) lines.unshift('Maior nota nesta música: ' + record + '%');
     $('#sinfo').textContent = lines.join('\n');
     el.hidden = false;
   }
@@ -1634,6 +1707,198 @@
     if (S.voice) setGauge('#gV', S.sc);
   }
   function closeScore() { $('#sdlg').hidden = true; }
+
+  /* ---- recorde do modo Acordes ---- */
+  function saveBest() {
+    if (!S.song) return null;
+    const m = LS.get('cl_best', {}), k = songKey();
+    const v = bestScore(m[k], S.cs.hit, S.cs.total);
+    if (v != null && v !== m[k]) { m[k] = v; LS.set('cl_best', m); renderRecent(); }
+    return v;
+  }
+
+  /* ---- meus cadernos ---- */
+  const books = () => LS.get('cl_books', []);
+  function saveBooks(b) { LS.set('cl_books', b); paintFav(); }
+  const sameSong = (a, b) => (a.url || a.title) === (b.url || b.title);
+  function paintFav() {
+    const on = !!S.song && books().some((b) => b.songs.some((x) => sameSong(x, S.song)));
+    const el = $('#fav'); el.textContent = on ? '★' : '☆'; el.classList.toggle('on', on);
+  }
+  function newBook(name, song) {
+    const all = books();
+    const b = { id: Date.now().toString(36) + all.length, name, songs: song ? [song] : [] };
+    all.push(b); saveBooks(all);
+    return b;
+  }
+  function changeBook(id, fn) { const all = books(); const b = all.find((x) => x.id === id); if (b) { fn(b, all); saveBooks(all); } }
+  function mk(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function mkBtn(cls, text, label, onclick) { const b = mk('button', cls, text); b.type = 'button'; if (label) b.setAttribute('aria-label', label); b.onclick = onclick; return b; }
+  function newBookForm(song, after) {
+    const f = mk('form', 'row');
+    const i = mk('input'); i.type = 'search'; i.placeholder = 'Nome do novo caderno'; i.maxLength = 60; i.setAttribute('aria-label', 'Nome do novo caderno');
+    const ok = mk('button', 'btn pri', 'Criar'); ok.type = 'submit';
+    f.append(i, ok);
+    f.onsubmit = (e) => { e.preventDefault(); const n = i.value.trim(); if (!n) { i.focus(); return; } newBook(n, song); after(); };
+    return f;
+  }
+  // view: { k: 'fav' } escolher cadernos da música aberta · { k: 'list' } todos · { k: 'book', id } um caderno
+  function showBooks(view) {
+    const body = $('#bbody'); body.textContent = '';
+    $('#bdlg').hidden = false;
+    if (view.k === 'sug') { showSuggested(body); return; }
+    const all = books(), book = view.k === 'book' && all.find((b) => b.id === view.id);
+    $('#btitle').textContent = view.k === 'fav' ? 'Salvar em' : book ? book.name : 'Meus cadernos';
+    if (view.k === 'fav') {
+      const j = S.song, song = { title: j.title, artist: j.artist, url: j.url, text: j.text };
+      all.forEach((b) => {
+        const l = mk('label', 'bcheck'), c = mk('input'); c.type = 'checkbox'; c.checked = b.songs.some((x) => sameSong(x, song));
+        c.onchange = () => changeBook(b.id, (x) => { x.songs = x.songs.filter((y) => !sameSong(y, song)); if (c.checked) x.songs.push(song); });
+        l.append(c, mk('span', '', b.name)); body.append(l);
+      });
+      body.append(newBookForm(song, () => showBooks(view)));
+      return;
+    }
+    if (!book) {
+      if (!all.length) body.append(mk('p', 'muted', 'Nenhum caderno ainda. Crie um aqui e, dentro de uma cifra, toque na estrela para guardar a música.'));
+      all.forEach((b) => body.append(mkBtn('item bitem', b.name + ' (' + b.songs.length + ')', null, () => showBooks({ k: 'book', id: b.id }))));
+      body.append(newBookForm(null, () => showBooks(view)), mkBtn('btn', 'Cadernos sugeridos', null, () => showBooks({ k: 'sug' })));
+      return;
+    }
+    if (!book.songs.length) body.append(mk('p', 'muted', 'Caderno vazio. Abra uma cifra e toque na estrela.'));
+    book.songs.forEach((r, i) => {
+      const row = mk('div', 'srow brow');
+      const move = (d) => { changeBook(book.id, (b) => { b.songs = moveItem(b.songs, i, d); }); showBooks(view); };
+      const up = mkBtn('del', '↑', 'Subir ' + r.title, () => move(-1)), down = mkBtn('del', '↓', 'Descer ' + r.title, () => move(1));
+      up.disabled = i === 0; down.disabled = i === book.songs.length - 1;
+      if (i > 0) body.append(mk('small', 'join', '↓ ' + transitionLabel(transitionScore(book.songs[i - 1].text, r.text))));
+      row.append(songButton(r, true, () => { $('#bdlg').hidden = true; openSong(r); S.book = { id: book.id, key: r.url || r.title }; paintPos(); }), up, down,
+        mkBtn('del', '×', 'Tirar ' + r.title + ' do caderno', () => { changeBook(book.id, (b) => { b.songs.splice(i, 1); }); showBooks(view); }));
+      body.append(row);
+    });
+    const foot = mk('div', 'vrow');
+    foot.append(mkBtn('chip sm', '‹ Cadernos', null, () => showBooks({ k: 'list' })),
+      mkBtn('chip sm', 'Renomear', null, () => { const n = (prompt('Nome do caderno:', book.name) || '').trim(); if (n) { changeBook(book.id, (b) => { b.name = n.slice(0, 60); }); showBooks(view); } }),
+      mkBtn('chip sm', 'Apagar caderno', null, () => { if (!confirm('Apagar o caderno "' + book.name + '"?')) return; saveBooks(books().filter((b) => b.id !== book.id)); showBooks({ k: 'list' }); }));
+    body.append(foot);
+  }
+
+  /* ---- cadernos sugeridos ---- */
+  const SUGGESTED = [
+    { name: 'Rock BR anos 80', songs: [['Titãs', 'Sonífera Ilha'], ['RPM', 'Alvorada Voraz'], ['Os Paralamas do Sucesso', 'Meu Erro'], ['Legião Urbana', 'Tempo Perdido'], ['Capital Inicial', 'Primeiros Erros'], ['Barão Vermelho', 'Pro Dia Nascer Feliz']] },
+    { name: 'Roda de violão', songs: [['Legião Urbana', 'Pais e Filhos'], ['Raul Seixas', 'Tente Outra Vez'], ['Cássia Eller', 'Malandragem'], ['Raul Seixas', 'Metamorfose Ambulante'], ['Skank', 'Vou Deixar']] },
+    { name: 'Pop leve', songs: [['Nando Reis', 'Por Onde Andei'], ['Armandinho', 'Desenho de Deus'], ['Natiruts', 'Quero Ser Feliz Também'], ['Charlie Brown Jr.', 'Só Os Loucos Sabem'], ['Jota Quest', 'Só Hoje']] },
+  ];
+  const savedSongs = () => {
+    const seen = new Set(), out = [];
+    books().reduce((a, b) => a.concat(b.songs), LS.get('cl_recent', [])).forEach((r) => { const k = r.url || r.title; if (r.text && !seen.has(k)) { seen.add(k); out.push(r); } });
+    return out;
+  };
+  async function fetchSong(artist, title) {
+    const have = savedSongs().find((r) => norm(r.title) === norm(title) && norm(r.artist) === norm(artist));
+    if (have) return have;
+    const j = await callApi({ q: artist + ' ' + title });
+    const hit = (j.results || []).find((r) => norm(r.title) === norm(title) && (norm(r.artist).includes(norm(artist)) || norm(artist).includes(norm(r.artist))));
+    if (!hit) return null;
+    const s = await callApi({ url: hit.url });
+    return { title: s.title, artist: s.artist, url: s.url, text: s.text };
+  }
+  async function createSuggested(sg, btn) {
+    if (S.sugBusy) return;
+    S.sugBusy = true;
+    const got = [];
+    for (let i = 0; i < sg.songs.length; i++) {
+      btn.textContent = 'Buscando ' + (i + 1) + ' de ' + sg.songs.length + '…';
+      try { const s = await fetchSong(sg.songs[i][0], sg.songs[i][1]); if (s) got.push(s); } catch (e) { /* segue com as outras */ }
+    }
+    S.sugBusy = false; btn.textContent = 'Criar caderno';
+    if (!got.length) { toast('Não consegui buscar as músicas. Confira a conexão.'); return; }
+    const b = newBook(sg.name);
+    changeBook(b.id, (x) => { x.songs = orderByTransition(got); });
+    if (got.length < sg.songs.length) toast((sg.songs.length - got.length) + ' música(s) não encontrada(s).');
+    if (!$('#bdlg').hidden && btn.isConnected) showBooks({ k: 'book', id: b.id });
+  }
+  function showSuggested(body) {
+    body.append(mk('p', 'muted', 'Sugestões do app. Ao criar, as músicas são ordenadas pelos acordes e pelo tom para facilitar a emenda. O ritmo não é analisado.'));
+    const mine = savedSongs();
+    const card = (name, detail, label, onclick) => {
+      const d = mk('div', 'sug'); const b = mkBtn('chip sm', label, null, () => onclick(b));
+      d.append(mk('b', '', name), mk('span', 'muted', detail), b); body.append(d);
+    };
+    if (mine.length >= 3) {
+      const chain = orderByTransition(mine).slice(0, 8);
+      card('Das suas músicas', chain.map((s) => s.title).join(' → '), 'Criar caderno', () => { const b = newBook('Das suas músicas'); changeBook(b.id, (x) => { x.songs = chain; }); showBooks({ k: 'book', id: b.id }); });
+    }
+    SUGGESTED.forEach((sg) => card(sg.name, sg.songs.map((s) => s[1] + ' (' + s[0] + ')').join(' · '), 'Criar caderno', (b) => createSuggested(sg, b)));
+    body.append(mkBtn('chip sm', '‹ Cadernos', null, () => showBooks({ k: 'list' })));
+  }
+
+  /* ---- passagem para a próxima música do caderno ---- */
+  function nextInBook() {
+    if (!S.book) return null;
+    const b = books().find((x) => x.id === S.book.id);
+    if (!b) return null;
+    const i = b.songs.findIndex((x) => (x.url || x.title) === S.book.key);
+    return i >= 0 ? b.songs[i + 1] || null : null;
+  }
+  // Aparece quando faltam no máximo 2 mudanças para acabar; last = já está no último acorde.
+  function handoffInfo() {
+    const pos = S.follow.pos;
+    if (!S.live || pos < 0 || changesLeft(S.chords, pos) > 2) return null;
+    const song = nextInBook();
+    if (!song) return null;
+    const parsed = parseSong(song.text), first = parsed.chords[0];
+    return first ? { song, first, parsed, last: isLastChord(S.chords, pos) } : null;
+  }
+  // Tela dividida: em cima o fim desta música, embaixo o começo da próxima.
+  function paintHandoff(h) {
+    const was = !$('#hand').hidden;
+    $('#hand').hidden = !h;
+    document.body.classList.toggle('ending', !!h);
+    if (!h) { S.hand = {}; return; }
+    if (!h.last) S.hand = {};
+    $('#handt').textContent = h.song.title || 'Próxima música';
+    // sequência: acorde atual, o que falta desta e os primeiros da próxima
+    const seq = $('#handseq'); seq.textContent = '';
+    let i = S.follow.pos;
+    seq.append(mk('b', 'now', S.chords[i]));
+    while ((i = nextContrast(S.chords, i)) >= 0) seq.append(mk('i', '', '→'), mk('b', '', S.chords[i]));
+    seq.append(mk('i', 'cutline', '┃'));
+    h.parsed.chords.filter((c, k, a) => k === 0 || c !== a[k - 1]).slice(0, 4).forEach((c, k) => { if (k) seq.append(mk('i', '', '→')); seq.append(mk('b', k ? 'nx' : 'nx first', c)); });
+    $('#handc').textContent = !h.last ? 'Termine a música: depois vem ' + h.first
+      : !S.listen ? 'Começa em ' + h.first
+      : 'Toque ' + h.first + ' para mudar' + (similarChords(S.chords[S.follow.pos], h.first) ? ' (faça uma pausa antes)' : '');
+    const key = h.song.url || h.song.title, box = $('#handprev');
+    if (box.dataset.key !== key) {
+      box.dataset.key = key; box.textContent = '';
+      let first = true;
+      h.parsed.lines.filter((l) => l.segs.some((s) => s.c || s.v.trim())).slice(0, 14).forEach((l) => {
+        const d = mk('div', 'ln');
+        l.segs.forEach((s) => { if (!s.c) { d.append(s.v); return; } d.append(mk('span', first ? 'ch next' : 'ch', s.v)); first = false; });
+        box.append(d);
+      });
+      box.scrollTop = 0;
+    }
+    const mini = $('#handmini');
+    if (mini.dataset.name !== h.first) { mini.dataset.name = h.first; mini.textContent = ''; const sh = chordShapes(h.first); if (sh.length) mini.append(drawChord(sh[0], true)); }
+    // abriu a divisão: reposiciona o acorde atual na metade de cima
+    if (!was) { const el = S.els[S.follow.pos], sheet = $('#sheet'); if (el) sheet.scrollTo({ top: Math.max(0, el.parentElement.offsetTop - sheet.clientHeight * 0.4), behavior: SMOOTH }); }
+  }
+  // heard = o primeiro acorde da próxima já foi ouvido (começa marcado nele).
+  function goNext(heard) {
+    const song = nextInBook();
+    if (!song) return;
+    saveBest();
+    cancelCal(); closeChord(); closeScore(); tabStopPlay(false);
+    if (S.lyr) { stopLyrics(); chip('#tLyrics', false); }
+    S.mix.on = false; chip('#tMix', false); S.tab.st.i = -1;
+    S.book = { id: S.book.id, key: song.url || song.title };
+    loadSong(song);
+    y = 0; tPrev = performance.now();
+    if (heard) setPos(0, true);
+    const sh = $('#sheet'); sh.classList.remove('enter'); void sh.offsetWidth; sh.classList.add('enter');
+    toast('Agora: ' + (song.title || 'próxima música'));
+  }
 
   // Som de referência (seno suave) para achar a nota. O microfone fica mudo enquanto toca.
   function playTone(midi, dur) {
@@ -1894,6 +2159,30 @@
     $('#fm').onclick = () => { S.fs = Math.max(10, S.fs - 1); $('#sheet').style.fontSize = S.fs + 'px'; };
     $('#fp').onclick = () => { S.fs = Math.min(32, S.fs + 1); $('#sheet').style.fontSize = S.fs + 'px'; };
     $('#golive').onclick = startLive;
+    $('#books').onclick = () => showBooks({ k: 'list' });
+    $('#fav').onclick = () => showBooks({ k: 'fav' });
+    $('#bclose').onclick = () => { $('#bdlg').hidden = true; if (S.live) paintPos(); };
+    $('#bdlg').addEventListener('click', (e) => { if (e.target.id === 'bdlg') $('#bclose').onclick(); });
+    $('#handgo').onclick = () => goNext(false);
+    const goHome = () => {
+      stopLive(); S.book = null; show('home'); $('#bdlg').hidden = true;
+      $('#q').value = ''; $('#results').textContent = ''; setStatus(''); renderRecent(); $('#home .pad').scrollTop = 0;
+    };
+    document.querySelectorAll('.logo, .bar h1').forEach((el) => { el.style.cursor = 'pointer'; el.onclick = goHome; });
+    document.querySelectorAll('.logo').forEach((el) => {
+      el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'Ir para o início'); el.setAttribute('tabindex', '0');
+      el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); } };
+    });
+    $('#reload').onclick = async () => {
+      toast('Recarregando…');
+      try {   // baixa a versão nova antes de recarregar; sem conexão, não mexe em nada
+        const r = await fetch(location.pathname, { cache: 'reload' });
+        if (!r.ok) throw new Error();
+        const reg = 'serviceWorker' in navigator && (await navigator.serviceWorker.getRegistration());
+        if (reg) await reg.update().catch(() => {});
+      } catch (e) { if (location.protocol !== 'file:') { toast('Sem conexão para recarregar.'); return; } }
+      location.reload();
+    };
     $('#tFs').onclick = () => setFs(!document.body.classList.contains('fs'));
     document.addEventListener('fullscreenchange', () => { if (S.fsApi && !document.fullscreenElement) { S.fsApi = false; document.body.classList.remove('fs'); chip('#tFs', false); } });
     $('#exit').onclick = stopLive;
@@ -1987,8 +2276,8 @@
     $('#vtone').onclick = suggestTone;
     $('#vapply').onclick = applyTone;
     $('#wipe').onclick = () => {
-      if (!confirm('Apagar cifras recentes, alcance de voz e preferências deste aparelho?')) return;
-      ['cl_recent', 'cl_range', 'cl_tol', 'cl_lyr_ok', 'cl_shapes'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* ok */ } });
+      if (!confirm('Apagar cifras recentes, cadernos, notas, alcance de voz e preferências deste aparelho?')) return;
+      ['cl_recent', 'cl_range', 'cl_tol', 'cl_lyr_ok', 'cl_shapes', 'cl_best', 'cl_books'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* ok */ } });
       S.shapes = null; S.range = null; S.tol = 20; $('#vtol').value = '20'; showRange(); renderRecent(); toast('Dados apagados.');
     };
     $('#rfilt').oninput = renderRecent;
